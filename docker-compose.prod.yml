@@ -71,6 +71,8 @@ services:
       EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
       EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-Arai Go Gu <noreply@localhost>}
+    volumes:
+      - media_data:/app/media   # chat uploads; survives rebuilds, shared read-only with caddy
     command: >
       sh -c "python manage.py migrate --noinput &&
              python manage.py createcachetable &&
@@ -94,10 +96,12 @@ services:
       - "443:443"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - media_data:/srv/media:ro
       - caddy_data:/data
       - caddy_config:/config
 
 volumes:
   db_data:
+  media_data:
   caddy_data:
   caddy_config:

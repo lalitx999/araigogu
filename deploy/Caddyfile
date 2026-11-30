@@ -1,4 +1,26 @@
 {$DOMAIN} {
 	encode zstd gzip
-	reverse_proxy web:8000
+
+	header {
+		# never let a browser guess a different type than the one we send
+		X-Content-Type-Options nosniff
+	}
+
+	# User uploads (chat images), straight from the shared media volume.
+	# Django only stores re-encoded .webp files with random names (chat/services/images.py),
+	# so only image extensions are served, and they are sandboxed in case anything else slips in.
+	handle_path /media/* {
+		root * /srv/media
+		@not_image not path *.webp *.jpg *.jpeg *.png
+		respond @not_image 404
+		header {
+			Content-Security-Policy "default-src 'none'; img-src 'self'; sandbox"
+			Cache-Control "public, max-age=31536000, immutable"
+		}
+		file_server
+	}
+
+	handle {
+		reverse_proxy web:8000
+	}
 }
