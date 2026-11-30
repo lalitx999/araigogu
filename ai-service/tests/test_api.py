@@ -216,3 +216,13 @@ def test_json_mode_and_max_tokens_are_passed_through():
     _run(llm, json_mode=True, max_tokens=50)
     call = p["groq"].client.calls[0]
     assert call["response_format"] == {"type": "json_object"} and call["max_tokens"] == 50
+
+
+def test_settings_refuse_a_missing_token(monkeypatch):
+    import pytest
+    from pydantic import ValidationError
+    monkeypatch.delenv("AI_INTERNAL_TOKEN", raising=False)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, ai_internal_token="")

@@ -8,6 +8,8 @@ from .config import Settings, get_settings
 from .llm import LLM
 from .schemas import ChatRequest, ChatResponse, CommentRequest, CommentResponse, ModerateRequest, ModerateResponse
 
+get_settings()  # fail at boot (missing AI_INTERNAL_TOKEN etc.), not on the first request
+
 app = FastAPI(title="Arai Go Gu AI Service", version="0.1.0")
 
 
