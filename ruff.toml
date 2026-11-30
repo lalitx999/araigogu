@@ -1,7 +1,7 @@
 # Lint config for web/ and ai-service/. Run: .venv/bin/ruff check .
 target-version = "py312"  # matches the Docker images
 line-length = 150  # existing style; long Thai prompt/content strings stay on one line
-extend-exclude = ["bootstrap-5.3.8-dist", "web/static", "**/migrations"]
+extend-exclude = ["web/static", "**/migrations"]
 
 [lint]
 # E/W pycodestyle, F pyflakes (unused imports/names, undefined names), I import order,
