@@ -1,0 +1,14 @@
+# CI rehearsal of docker-compose.prod.yml: other host ports, ai-service reachable for the smoke test,
+# CSRF origin with the port. Used only by .github/ci/prod-rehearsal.sh.
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:8080:80"
+      - "127.0.0.1:8443:443"
+  ai-service:
+    ports:
+      - "127.0.0.1:18001:8001"
+  web:
+    environment:
+      DJANGO_CSRF_TRUSTED_ORIGINS: https://localhost:8443
+      SITE_URL: https://localhost:8443

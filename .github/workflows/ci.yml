@@ -25,6 +25,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install -r requirements-dev.txt
       - run: ruff check . --output-format github
+      - run: shellcheck --severity=warning scripts/*.sh  # shellcheck ships with the ubuntu runner
 
   ai-service:
     runs-on: ubuntu-latest
@@ -100,6 +101,7 @@ jobs:
           DJANGO_ALLOWED_HOSTS: example.com
           DJANGO_CSRF_TRUSTED_ORIGINS: https://example.com
           DJANGO_BEHIND_PROXY: "1"
+          AI_INTERNAL_TOKEN: ci-only-internal-token-0123456789
         run: |
           out="$(python manage.py check --deploy 2>&1)" || { echo "$out"; exit 1; }
           echo "$out"
@@ -126,9 +128,29 @@ jobs:
       - if: failure()
         run: cat dev.log || true
 
+  prod-rehearsal:
+    # The full production stack on Docker (the dev machine can't run Docker): HTTPS smoke test, /media/ rules,
+    # volume persistence, secret checks and a backup -> restore round trip. See .github/ci/prod-rehearsal.sh.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/ci/prod-rehearsal.sh
+      - if: failure()
+        run: docker compose --env-file .env.ci logs --no-color --tail 200
+        env:
+          COMPOSE_PROJECT_NAME: araigogu-ci
+          COMPOSE_FILE: docker-compose.prod.yml:.github/ci/prod-override.yml
+
   docker-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t araigogu-web ./web
       - run: docker build -t araigogu-ai ./ai-service
+      - name: prod compose file resolves with the example env
+        run: docker compose -f docker-compose.prod.yml --env-file .env.prod.example config -q
+      - name: Caddyfile is valid
+        run: >
+          docker run --rm -e DOMAIN=example.com -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro"
+          caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile

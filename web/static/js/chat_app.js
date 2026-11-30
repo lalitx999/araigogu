@@ -175,7 +175,7 @@
     function setImage(file) {
         if (!file) return;
         if (cfg.guest) { showJoin(); return; }
-        if (!file.type.startsWith("image/")) return;
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) { window.alert("รองรับเฉพาะรูป JPG, PNG และ WEBP ครับ"); return; }
         if (file.size > 10 * 1024 * 1024) { window.alert("ไฟล์รูปภาพใหญ่เกินไป (ไม่เกิน 10MB)"); return; }
         imageFile = file;
         const reader = new FileReader();

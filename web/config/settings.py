@@ -136,10 +136,21 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Arai Go Gu <noreply@localhost>")
 # --- AI service (FastAPI) ---
 AI_SERVICE_URL = env("AI_SERVICE_URL", "http://ai-service:8001")
 AI_INTERNAL_TOKEN = env("AI_INTERNAL_TOKEN", "")
+# Must stay above ai-service's budgets (ai-service/app/config.py: chat_budget=25, short_budget=9),
+# which already include falling back to other providers, so web never gives up on a call still being paid for.
 AI_TIMEOUT_CHAT = 30.0
 AI_TIMEOUT_SHORT = 12.0
 AI_CHAT_HISTORY_LIMIT = 10
 AI_DAILY_CHAT_LIMIT = int(env("AI_DAILY_CHAT_LIMIT", "100"))  # per user, 0 = unlimited
+
+# Production must not boot with placeholder or missing secrets (the examples ship "change-me").
+# An empty AI_INTERNAL_TOKEN would let anything on the docker network call ai-service and spend AI credit.
+PLACEHOLDER_SECRETS = {"change-me", "local-dev-only-secret", "local-dev-token", "test"}
+if not DEBUG and not TESTING:
+    if SECRET_KEY in PLACEHOLDER_SECRETS or len(SECRET_KEY) < 32:
+        raise RuntimeError("DJANGO_SECRET_KEY is a placeholder or shorter than 32 characters")
+    if AI_INTERNAL_TOKEN in PLACEHOLDER_SECRETS or len(AI_INTERNAL_TOKEN) < 16:
+        raise RuntimeError("AI_INTERNAL_TOKEN is missing, a placeholder or shorter than 16 characters")
 
 # --- public site: canonical URLs for SEO, sitemap, llms.txt, Open Graph ---
 # e.g. https://araigogu.online ; falls back to https://$DOMAIN, then to the request's own host.

@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 
 from django.conf import settings
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 
@@ -73,3 +73,40 @@ class LocalAssetsTests(TestCase):
                     self.assertIsNotNone(finders.find(ref[len("/static/"):]), f"{url} -> missing {ref}")
                     checked += 1
         self.assertGreater(checked, 40)
+
+
+class ProductionSecretsTests(SimpleTestCase):
+    """settings.py refuses to load outside DEBUG with placeholder secrets (checked in a fresh interpreter)."""
+
+    GOOD_KEY = "k" * 50
+    GOOD_TOKEN = "t" * 32
+
+    def boot(self, **env):
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+        base = {k: v for k, v in os.environ.items() if not k.startswith(("DJANGO_", "AI_"))}
+        base.update({"DJANGO_SETTINGS_MODULE": "config.settings", "DB_ENGINE": "sqlite", "DJANGO_DEBUG": "0",
+                     "DJANGO_SECRET_KEY": self.GOOD_KEY, "AI_INTERNAL_TOKEN": self.GOOD_TOKEN, **env})
+        return subprocess.run([sys.executable, "-c", "import django; django.setup()"], env=base,
+                              cwd=Path(__file__).resolve().parent.parent, capture_output=True, text=True)
+
+    def test_good_secrets_boot(self):
+        r = self.boot()
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_placeholder_or_short_secrets_are_refused(self):
+        for env, needle in (({"AI_INTERNAL_TOKEN": ""}, "AI_INTERNAL_TOKEN"),
+                            ({"AI_INTERNAL_TOKEN": "change-me"}, "AI_INTERNAL_TOKEN"),
+                            ({"AI_INTERNAL_TOKEN": "local-dev-token"}, "AI_INTERNAL_TOKEN"),
+                            ({"DJANGO_SECRET_KEY": "change-me"}, "DJANGO_SECRET_KEY"),
+                            ({"DJANGO_SECRET_KEY": "short-key"}, "DJANGO_SECRET_KEY")):
+            with self.subTest(env=env):
+                r = self.boot(**env)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn(needle, r.stderr)
+
+    def test_debug_mode_allows_dev_defaults(self):
+        r = self.boot(DJANGO_DEBUG="1", DJANGO_SECRET_KEY="local-dev-only-secret", AI_INTERNAL_TOKEN="local-dev-token")
+        self.assertEqual(r.returncode, 0, r.stderr)

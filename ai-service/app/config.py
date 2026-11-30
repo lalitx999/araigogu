@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,8 +24,12 @@ class Settings(BaseSettings):
     deepseek_model: str = "deepseek-chat"
 
     # Required: shared secret that the Django web app sends in X-Internal-Token.
-    ai_internal_token: str = "local-dev-token"  # noqa: S105 -- dev default; refusing it in prod is plan item 1.7
-    request_timeout: float = 35.0
+    ai_internal_token: str = Field(min_length=1)  # no default: an empty token would accept every caller
+    # Time limits, in seconds. Each budget must stay below the web app's matching timeout
+    # (web/config/settings.py: AI_TIMEOUT_CHAT=30, AI_TIMEOUT_SHORT=12) so web never abandons a paid call.
+    attempt_timeout: float = 12.0  # one provider call
+    chat_budget: float = 25.0  # all fallback attempts for /v1/chat together
+    short_budget: float = 9.0  # same, for /v1/moderate and /v1/comment
     max_concurrency: int = 8  # simultaneous LLM calls
 
 

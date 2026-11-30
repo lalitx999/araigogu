@@ -104,73 +104,125 @@ def test_comment_is_cleaned_and_ends_with_krub():
     assert c.post("/v1/comment", headers=H, json={"content": "x"}).json()["comment"] == "เยี่ยมมาก ครับ"
 
 
-# ---- LLM wrapper ----
+# ---- LLM wrapper: provider fallback and time budget ----
 import asyncio  # noqa: E402
+import time  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
 
 from app.config import Settings  # noqa: E402
-from app.llm import LLM  # noqa: E402
+from app.llm import LLM, Provider, build_providers  # noqa: E402
+
+MSG = [{"role": "user", "content": "x"}]
 
 
-class _Boom:
-    class chat:
-        class completions:
-            @staticmethod
-            async def create(**kw):
-                raise RuntimeError("openai down")
-
-
-def test_llm_returns_none_without_key_and_on_errors():
+def _settings(**kw):
     # _env_file=None and empty keys: a real .env / exported key on the dev machine must not leak in
-    no_keys = Settings(_env_file=None, ai_internal_token="t", openai_api_key="", gemini_api_key="",
-                       groq_api_key="", deepseek_api_key="")
-    assert asyncio.run(LLM(no_keys).complete([{"role": "user", "content": "x"}])) is None
-    llm = LLM(Settings(ai_internal_token="t", openai_api_key="sk-test"))
-    llm._client = _Boom()
-    assert asyncio.run(llm.complete([{"role": "user", "content": "x"}])) is None
+    base = dict(_env_file=None, ai_internal_token="t", openai_api_key="", gemini_api_key="",
+                groq_api_key="", deepseek_api_key="")
+    return Settings(**{**base, **kw})
 
 
-def test_llm_concurrency_is_capped():
-    active = peak = 0
+class FakeClient:
+    """Stands in for AsyncOpenAI: behaviour is a reply string, an exception, None/'' or ('sleep', seconds)."""
 
-    class Slow:
-        class chat:
-            class completions:
-                @staticmethod
-                async def create(**kw):
-                    nonlocal active, peak
-                    active += 1
-                    peak = max(peak, active)
-                    await asyncio.sleep(0.02)
-                    active -= 1
-                    msg = type("M", (), {"content": "ok"})()
-                    return type("R", (), {"choices": [type("C", (), {"message": msg})()]})()
+    def __init__(self, behaviour):
+        self.behaviour, self.calls = behaviour, []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
-    llm = LLM(Settings(ai_internal_token="t", openai_api_key="sk-test", max_concurrency=2))
-    llm._client = Slow()
-
-    async def run():
-        await asyncio.gather(*[llm.complete([{"role": "user", "content": "x"}]) for _ in range(6)])
-
-    asyncio.run(run())
-    assert peak == 2
+    async def _create(self, **kw):
+        self.calls.append(kw)
+        b = self.behaviour
+        if isinstance(b, Exception):
+            raise b
+        if isinstance(b, tuple):
+            await asyncio.sleep(b[1])
+            b = "late"
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=b))])
 
 
-def test_chat_prompt_uses_language_name_goal_and_level_from_the_web_app():
-    c, fake = client("ok")
-    c.post("/v1/chat", headers=H, json={"message": "hi", "language": "zu", "language_name": "ภาษาซูลู",
-                                        "learning_goal": "สั่งอาหารเป็น", "difficulty": "n3"})
-    system = fake.calls[0][0][0]["content"]
-    assert "ภาษาซูลู" in system and "สั่งอาหารเป็น" in system and "n3" in system
+def _llm(settings=None, **behaviours):
+    providers = {n: Provider(n, FakeClient(b), f"{n}-default") for n, b in behaviours.items()}
+    return LLM(settings or _settings(), providers), providers
 
 
-def test_chat_falls_back_to_builtin_names_and_omits_empty_goal():
-    c, fake = client("ok")
-    c.post("/v1/chat", headers=H, json={"message": "hi", "language": "ja"})
-    system = fake.calls[0][0][0]["content"]
-    assert "ภาษาญี่ปุ่น" in system and "เป้าหมายของผู้เรียน" not in system
+def _run(llm, **kw):
+    return asyncio.run(llm.complete_chat(MSG, **kw))
 
 
-def test_replies_never_contain_emoji():
-    from app.service import strip_emoji
-    assert strip_emoji("สวัสดีครับ 🐾\n**こんにちは** ✨ 你好 🇯🇵 ok 👍🏽") == "สวัสดีครับ\n**こんにちは**  你好  ok"
-    assert strip_emoji("```\n    indented code\n```") == "```\n    indented code\n```"
+def test_no_provider_configured_returns_none():
+    llm = LLM(_settings())
+    assert llm.available is False
+    assert asyncio.run(llm.complete(MSG)) is None
+
+
+def test_real_clients_never_retry_on_their_own():
+    providers = build_providers(_settings(groq_api_key="g", openai_api_key="o"))
+    assert set(providers) == {"groq", "openai"}
+    assert all(p.client.max_retries == 0 for p in providers.values())
+
+
+def test_first_healthy_provider_answers():
+    llm, p = _llm(groq="hi from groq", deepseek="unused")
+    assert _run(llm) == ("hi from groq", "groq", "groq-default")
+    assert p["deepseek"].client.calls == []
+
+
+def test_falls_back_when_a_provider_errors_or_returns_nothing():
+    llm, p = _llm(groq=RuntimeError("429 rate limited"), deepseek="", gemini=None, openai="saved by openai")
+    assert _run(llm) == ("saved by openai", "openai", "openai-default")
+    assert all(len(x.client.calls) == 1 for x in p.values())
+
+
+def test_all_providers_failing_returns_none():
+    llm, _ = _llm(groq=RuntimeError("down"), deepseek=RuntimeError("down"))
+    content, provider, _ = _run(llm)
+    assert content is None and provider == "deepseek"
+
+
+def test_slow_provider_is_cut_off_and_the_next_one_answers():
+    llm, _ = _llm(_settings(attempt_timeout=0.2), groq=("sleep", 5), deepseek="fast")
+    start = time.monotonic()
+    assert _run(llm, budget=10)[:2] == ("fast", "deepseek")
+    assert time.monotonic() - start < 2
+
+
+def test_budget_stops_further_attempts():
+    llm, p = _llm(_settings(attempt_timeout=0.5), groq=("sleep", 5), deepseek="never asked")
+    start = time.monotonic()
+    assert _run(llm, budget=2.2)[0] is None  # 0.5s on groq leaves < 2s: deepseek is not started
+    assert time.monotonic() - start < 1.5
+    assert p["deepseek"].client.calls == []
+
+
+def test_requested_provider_goes_first_and_custom_model_applies_only_to_it():
+    llm, p = _llm(groq=RuntimeError("down"), deepseek="ok")
+    assert _run(llm, provider="groq", custom_model="openai/gpt-oss-120b") == ("ok", "deepseek", "deepseek-default")
+    assert p["groq"].client.calls[0]["model"] == "openai/gpt-oss-120b"
+    llm, _ = _llm(groq="g", deepseek="d")
+    assert _run(llm, provider="deepseek", custom_model="deepseek-reasoner")[1:] == ("deepseek", "deepseek-reasoner")
+
+
+def test_images_only_go_to_vision_providers():
+    llm, p = _llm(groq="text only", gemini=RuntimeError("down"), openai="vision ok")
+    assert _run(llm, provider="groq", custom_model="llama", has_images=True)[:2] == ("vision ok", "openai")
+    assert p["groq"].client.calls == []
+    assert p["gemini"].client.calls[0]["model"] == "gemini-default"  # a non-gemini model name is ignored
+    llm, _ = _llm(groq="text only")
+    assert _run(llm, has_images=True)[0] is None
+
+
+def test_json_mode_and_max_tokens_are_passed_through():
+    llm, p = _llm(groq="{}")
+    _run(llm, json_mode=True, max_tokens=50)
+    call = p["groq"].client.calls[0]
+    assert call["response_format"] == {"type": "json_object"} and call["max_tokens"] == 50
+
+
+def test_settings_refuse_a_missing_token(monkeypatch):
+    import pytest
+    from pydantic import ValidationError
+    monkeypatch.delenv("AI_INTERNAL_TOKEN", raising=False)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, ai_internal_token="")

@@ -6,10 +6,10 @@ services:
     restart: unless-stopped
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     environment:
-      MYSQL_DATABASE: ${DB_NAME}
-      MYSQL_USER: ${DB_USER}
-      MYSQL_PASSWORD: ${DB_PASSWORD}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME:?set DB_NAME in .env.prod}
+      MYSQL_USER: ${DB_USER:?set DB_USER in .env.prod}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env.prod}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env.prod}
     volumes:
       - db_data:/var/lib/mysql
     healthcheck:
@@ -33,7 +33,7 @@ services:
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
-      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN}
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?set AI_INTERNAL_TOKEN in .env.prod}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8001/health')"]
       interval: 15s
@@ -49,21 +49,21 @@ services:
       ai-service:
         condition: service_healthy
     environment:
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY in .env.prod}
       DJANGO_DEBUG: "0"
-      DJANGO_ALLOWED_HOSTS: ${DOMAIN}
-      DJANGO_CSRF_TRUSTED_ORIGINS: https://${DOMAIN}
+      DJANGO_ALLOWED_HOSTS: ${DOMAIN:?set DOMAIN in .env.prod}
+      DJANGO_CSRF_TRUSTED_ORIGINS: https://${DOMAIN:?set DOMAIN in .env.prod}
       DJANGO_BEHIND_PROXY: "1"
       DJANGO_SSL_REDIRECT: "0"   # Caddy already redirects http -> https
-      SITE_URL: https://${DOMAIN}   # canonical URLs, sitemap, Open Graph, llms.txt
+      SITE_URL: https://${DOMAIN:?set DOMAIN in .env.prod}   # canonical URLs, sitemap, Open Graph, llms.txt
       GUEST_DAILY_CHAT_LIMIT: ${GUEST_DAILY_CHAT_LIMIT:-10}
-      DB_NAME: ${DB_NAME}
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME:?set DB_NAME in .env.prod}
+      DB_USER: ${DB_USER:?set DB_USER in .env.prod}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env.prod}
       DB_HOST: db
       DB_PORT: 3306
       AI_SERVICE_URL: http://ai-service:8001
-      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN}
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?set AI_INTERNAL_TOKEN in .env.prod}
       AI_DAILY_CHAT_LIMIT: ${AI_DAILY_CHAT_LIMIT:-100}
       EMAIL_BACKEND: ${EMAIL_BACKEND:-django.core.mail.backends.smtp.EmailBackend}
       EMAIL_HOST: ${EMAIL_HOST:-}
@@ -71,11 +71,13 @@ services:
       EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
       EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-Arai Go Gu <noreply@localhost>}
+    volumes:
+      - media_data:/app/media   # chat uploads; survives rebuilds, shared read-only with caddy
     command: >
       sh -c "python manage.py migrate --noinput &&
              python manage.py createcachetable &&
              python manage.py collectstatic --noinput &&
-             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --access-logfile -"
+             gunicorn config.wsgi:application -c gunicorn.conf.py"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz')"]
       interval: 15s
@@ -88,16 +90,18 @@ services:
     depends_on:
       - web
     environment:
-      DOMAIN: ${DOMAIN}
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env.prod}
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - media_data:/srv/media:ro
       - caddy_data:/data
       - caddy_config:/config
 
 volumes:
   db_data:
+  media_data:
   caddy_data:
   caddy_config:
