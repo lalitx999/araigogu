@@ -16,13 +16,13 @@ docker-compose.prod.yml  prod (db + ai-service + web/gunicorn + caddy; DB ไม
   - ทุกหน้าที่ต้องล็อกอินอยู่ในกรอบเดียวกับแชท (`templates/app/base.html` + `_sidebar.html`): เมนูซ้ายมีแชทใหม่ ชุมชน ความก้าวหน้า หัวข้อการเรียน ประวัติแชท และโปรไฟล์ด้านล่าง
   - สไตล์กลางอยู่ที่ `web/static/css/app.css` (โทเคนสี ปุ่ม แผง ฟอร์ม) ส่วนเฉพาะหน้าอยู่ที่ `web/static/css/pages/` (chat_app, progress, community, settings, auth, about)
   - หน้าเข้าสู่ระบบ/สมัคร/รีเซ็ตรหัส/429/404/500 ใช้ `accounts/auth_base.html`; หน้า About (`/about/`) เป็นหน้าแนะนำแยก
-  - จุดที่เปลี่ยนจากของเดิมโดยตั้งใจ: ปิดช่องโหว่ XSS ในแชท, ตัวเลข "Trending" เป็นจำนวนโพสต์จริง, ตัดปุ่ม Follow/ตัวเลข Followers และลิงก์ที่ไม่มีปลายทางออก (ยังไม่มีระบบ follow)
-- **ห้าม CDN**: Bootstrap 5.3.8 (ไฟล์ที่คุณให้), Bootstrap Icons 1.11.1, ฟอนต์ Kanit/Outfit/Inter/Noto Sans Thai และ qrcode-generator (SweetAlert2 กับ AOS ยังอยู่ใน vendor แต่ไม่มีหน้าไหนใช้แล้ว)
+  - จุดที่เปลี่ยนจากของเดิมโดยตั้งใจ: ปิดช่องโหว่ XSS ในแชท, ตัวเลข "Trending" เป็นจำนวนโพสต์จริง, ตัดลิงก์ที่ไม่มีปลายทางออก (ปุ่มติดตามกับตัวเลขผู้ติดตามกลับมาแล้วในเฟส 4 เป็นระบบจริง)
+- **ห้าม CDN**: Bootstrap 5.3.8 (เฉพาะ `bootstrap.min.css` กับ `bootstrap.bundle.min.js`), Bootstrap Icons 1.11.1, ฟอนต์ Kanit/Outfit/Inter/Noto Sans Thai และ qrcode-generator
   อยู่ใน `web/static/vendor/` และ `web/static/fonts/` ทั้งหมด บังคับด้วย CSP `default-src 'self'` (บล็อกทุก host ภายนอก) + เทสต์สแกนหา URL ภายนอก
   + เทสต์เรนเดอร์ทุกหน้าแล้วเช็คว่าไฟล์ `/static/...` ที่อ้างถึงมีจริง ข้อยกเว้นเดียวคือลิงก์บริจาค `tipme.in.th` (hyperlink + ข้อมูลใน QR ไม่ใช่ไฟล์ที่โหลดมาใช้)
   CSP อนุญาต inline script/style เพราะดีไซน์เดิมใช้ `onclick=""`, `<script>` และ `style=""` จำนวนมาก
 - **แหล่งที่มาของไฟล์ในเครื่อง**: npm registry (bootstrap-icons 1.11.1, @fontsource/kanit 5.3.0, @fontsource-variable/outfit และ inter 5.3.0, qrcode-generator 1.4.4)
-  และคัดลอกจากโปรเจกต์อื่นในเครื่องคุณ (SweetAlert2 11.26.25, AOS, Noto Sans Thai)
+  และคัดลอกจากโปรเจกต์อื่นในเครื่องคุณ (Bootstrap 5.3.8 dist, Noto Sans Thai)
 - **AJAX แบบเสริม** (`static/js/community.js`, ปิด JS แล้วฟอร์มยังทำงานปกติ): ไลก์/รีโพสต์/บุ๊กมาร์กไม่รีโหลดหน้า, ปุ่ม "โหลดเพิ่ม" ใน feed,
   คอมเมนต์พี่ริวถูกสร้างเบื้องหลังหลังโพสต์ (`POST /community/post/<id>/ryu/`) ผู้โพสต์ไม่ต้องรอ AI; ส่วนอื่นใช้ JS เดิมของแต่ละหน้า
 - กฎเดิมที่คงไว้: โพสต์ได้วันละ 1 โพสต์, ตัวละคร A (พี่ริว) เลือกได้เฉพาะแอดมิน, โพสต์ที่ AI ขอให้แก้จะขึ้นหน้าต่าง "พี่ริวขอแนะนำ..." ใน feed
@@ -77,7 +77,7 @@ scripts/dev.sh test      # เทสต์ทั้งหมด
 
 | ที่ | จำกัด |
 |---|---|
-| โพสต์ | 10/ชม./ผู้ใช้ (ตัดก่อนเรียก OpenAI) |
+| โพสต์ | 10/ชม./ผู้ใช้ (ตัดก่อนเรียก AI) |
 | คอมเมนต์ | 30/ชม./ผู้ใช้ |
 | คอมเมนต์พี่ริว | 20/ชม./ผู้ใช้ |
 | แชท | `AI_DAILY_CHAT_LIMIT` (100)/วัน/ผู้ใช้ |
@@ -85,7 +85,7 @@ scripts/dev.sh test      # เทสต์ทั้งหมด
 | สมัครสมาชิก | 5/ชม./IP |
 | ล็อกอินผิด | 10/15 นาที/IP |
 | ขอรีเซ็ตรหัส | 5/ชม./IP |
-| ai-service | OpenAI พร้อมกันได้ 8 สาย |
+| ai-service | เรียก AI provider พร้อมกันได้ 8 สาย |
 
 | งบ AI ทั้งเว็บ | `AI_DAILY_TOKEN_BUDGET` tokens/วัน (prod ค่าเริ่มต้น 3,000,000) ผู้ทดลองใช้ถูกพักเมื่อถึง `AI_GUEST_BUDGET_SHARE` (50%) สมาชิกถูกพักที่ 100% โพสต์ไปรอแอดมินตรวจ ไม่มีคอมเมนต์พี่ริว |
 
