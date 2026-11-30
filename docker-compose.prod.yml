@@ -56,7 +56,8 @@ services:
     environment:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY in .env.prod}
       DJANGO_DEBUG: "0"
-      DJANGO_ALLOWED_HOSTS: ${DOMAIN:?set DOMAIN in .env.prod}
+      # localhost: only the container's own healthcheck uses it (Caddy/nginx forward just DOMAIN)
+      DJANGO_ALLOWED_HOSTS: ${DOMAIN:?set DOMAIN in .env.prod},localhost
       DJANGO_CSRF_TRUSTED_ORIGINS: https://${DOMAIN:?set DOMAIN in .env.prod}
       DJANGO_BEHIND_PROXY: "1"
       DJANGO_SSL_REDIRECT: "0"   # Caddy already redirects http -> https
