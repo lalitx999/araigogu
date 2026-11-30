@@ -26,7 +26,8 @@ services:
       # Any provider left empty is skipped; at least one key is needed for real answers.
       # Text chat: Groq (fast) -> DeepSeek -> Gemini. Images go to Gemini. OpenAI is skipped while DISABLED_PROVIDERS has it.
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      GEMINI_REASONING_EFFORT: ${GEMINI_REASONING_EFFORT:-low}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}

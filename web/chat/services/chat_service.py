@@ -19,7 +19,7 @@ MAX_MESSAGE_LEN = 2000
 GUEST_SESSION_KEY = "guest_chat"
 TEXT_PROVIDERS = ("groq", "deepseek", "openai")
 DEFAULT_TEXT_MODEL = ("groq", "openai/gpt-oss-120b")
-VISION_MODEL = ("gemini", "gemini-2.5-flash")
+VISION_MODEL = ("gemini", "")  # "" = ai-service's GEMINI_MODEL
 
 ERRORS = {
     "invalid_message": "ข้อความว่างหรือยาวเกินไป",

@@ -13,7 +13,8 @@ class Settings(BaseSettings):
 
     # Google Gemini
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.8-flash"  # gemini-2.5-flash is closed to new API users
+    gemini_reasoning_effort: str = "low"  # "" = provider default (thinks a lot); none / low / medium / high
 
     # Groq
     groq_api_key: str = ""

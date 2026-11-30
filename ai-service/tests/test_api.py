@@ -322,3 +322,23 @@ def test_log_lines_carry_the_request_id(caplog):
     assert line["request_id"] == "trace-0001"
     assert line["route"] == "/v1/chat" and line["status"] == 200 and "duration_ms" in line
     assert "สวัสดี" not in json.dumps(line, ensure_ascii=False)  # no chat text in the access log
+
+
+def test_gemini_gets_low_reasoning_effort_others_do_not():
+    llm, providers = _llm(gemini="ok")
+    _run(llm, provider="gemini")
+    assert providers["gemini"].client.calls[0]["reasoning_effort"] == "low"
+    llm, providers = _llm(groq="ok")
+    _run(llm, provider="groq")
+    assert "reasoning_effort" not in providers["groq"].client.calls[0]
+    llm, providers = _llm(_settings(gemini_reasoning_effort=""), gemini="ok")
+    _run(llm, provider="gemini")
+    assert "reasoning_effort" not in providers["gemini"].client.calls[0]
+
+
+def test_thinking_tokens_count_as_billed_output():
+    from app.llm import billed_tokens
+    assert billed_tokens(SimpleNamespace(prompt_tokens=9, completion_tokens=8, total_tokens=305)) == (9, 296)
+    assert billed_tokens(SimpleNamespace(prompt_tokens=9, completion_tokens=8, total_tokens=17)) == (9, 8)
+    assert billed_tokens(SimpleNamespace(prompt_tokens=9, completion_tokens=8)) == (9, 8)  # no total given
+    assert billed_tokens(None) == (0, 0)
