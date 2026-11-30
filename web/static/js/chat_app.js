@@ -296,15 +296,43 @@
         '<button type="button" class="act" data-act="simplify" title="อธิบายให้ง่ายขึ้น" aria-label="อธิบายให้ง่ายขึ้น"><i class="bi bi-lightbulb"></i></button>' +
         "</div>";
 
-    function addBot(text, isError) {
+    // Reveal a fresh reply a few characters at a time (whole reply in ~1s, however long it is).
+    // The full text is already here; this only makes the answer feel alive. Skipped for reduced motion.
+    const REDUCED_MOTION = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const REVEAL_FRAMES = 50;
+    let finishReveal = null;
+
+    function nearBottom() { return stage.scrollHeight - stage.scrollTop - stage.clientHeight < 80; }
+
+    function addBot(text, isError, animate) {
+        if (finishReveal) finishReveal();
         const { bodyEl } = botShell(isError ? "msg-error" : "");
         const md = document.createElement("div");
         md.className = "md";
         md.dataset.raw = encodeURIComponent(text);
-        md.innerHTML = renderMarkdown(text);
         bodyEl.appendChild(md);
-        if (!isError) bodyEl.insertAdjacentHTML("beforeend", ACTIONS);
+        const done = () => {
+            finishReveal = null;
+            md.innerHTML = renderMarkdown(text);
+            if (!isError) bodyEl.insertAdjacentHTML("beforeend", ACTIONS);
+        };
+        const chars = Array.from(text);  // never split an emoji or surrogate pair
+        if (!animate || REDUCED_MOTION || chars.length < 40) { done(); scrollDown(); return; }
+
+        const step = Math.ceil(chars.length / REVEAL_FRAMES);
+        let shown = 0, timer = 0;
+        finishReveal = () => { clearTimeout(timer); done(); };
+        const tick = () => {
+            const follow = nearBottom();
+            shown = Math.min(chars.length, shown + step);
+            if (shown >= chars.length) { done(); } else {
+                md.innerHTML = renderMarkdown(chars.slice(0, shown).join(""));
+                timer = setTimeout(tick, 20);
+            }
+            if (follow) scrollDown();
+        };
         scrollDown();
+        tick();
     }
 
     document.querySelectorAll(".md[data-raw]").forEach((el) => { el.innerHTML = renderMarkdown(decodeURIComponent(el.dataset.raw)); });
@@ -390,7 +418,7 @@
                 if (status === 429) updateQuota(Object.assign({ remaining: 0 }, data.quota || { used: 1, limit: 1 }));
                 return;
             }
-            addBot(data.reply || "");
+            addBot(data.reply || "", false, true);
             updateQuota(data.quota);
             if (data.session && data.session.created) {
                 cfg.sessionId = String(data.session.id);
