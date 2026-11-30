@@ -25,6 +25,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install -r requirements-dev.txt
       - run: ruff check . --output-format github
+      - run: shellcheck --severity=warning scripts/*.sh  # shellcheck ships with the ubuntu runner
 
   ai-service:
     runs-on: ubuntu-latest
@@ -133,3 +134,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -t araigogu-web ./web
       - run: docker build -t araigogu-ai ./ai-service
+      - name: prod compose file resolves with the example env
+        run: docker compose -f docker-compose.prod.yml --env-file .env.prod.example config -q
+      - name: Caddyfile is valid
+        run: >
+          docker run --rm -e DOMAIN=example.com -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro"
+          caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
