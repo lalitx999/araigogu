@@ -1,0 +1,74 @@
+{% extends "app/base.html" %}
+{% load static humanize %}
+{% block title %}ชำระเงิน {{ plan.name }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/billing.css' %}">{% endblock %}
+{% block page_title %}ชำระเงิน{% endblock %}
+
+{% block content %}
+<div class="page page-narrow billing">
+    <a href="{% url 'billing:pricing' %}" class="back-link"><i class="bi bi-arrow-left"></i>กลับไปหน้าแพ็กเกจ</a>
+    <div class="page-head">
+        <h1>{{ plan.name }} {{ period_label }}</h1>
+        <p>{{ plan.monthly_messages|intcomma }} ข้อความ และแนบรูป {{ plan.monthly_images }} รูปต่อเดือน ใช้ได้ {{ days }} วัน</p>
+    </div>
+
+    {% if error %}
+    <div class="notice notice-error" role="alert"><i class="bi bi-exclamation-circle"></i><span>{{ error }}</span></div>
+    {% endif %}
+
+    <section class="panel panel-pad step">
+        <div class="step-num">1</div>
+        <div class="step-body">
+            <h2>โอนเงิน <span class="pay-amount">{{ price|intcomma }} บาท</span></h2>
+            <dl class="bank">
+                <dt>ธนาคาร</dt><dd>{{ bank_name }}</dd>
+                <dt>ชื่อบัญชี</dt><dd>{{ account_name }}</dd>
+                <dt>เลขบัญชี</dt>
+                <dd><span class="acct" id="acctNo">{{ account_number }}</span>
+                    <button type="button" class="link-btn" id="copyAcct" data-copy="{{ account_number }}"><i class="bi bi-copy"></i>คัดลอก</button></dd>
+            </dl>
+            <p class="small-note mb-0">โอนให้ได้ยอดอย่างน้อย {{ price|intcomma }} บาท แล้วเก็บสลิปไว้</p>
+        </div>
+    </section>
+
+    <section class="panel panel-pad step">
+        <div class="step-num">2</div>
+        <div class="step-body">
+            <h2>แนบสลิป</h2>
+            {% if enabled %}
+            <form method="POST" enctype="multipart/form-data" id="slipForm">
+                {% csrf_token %}
+                <div class="field">
+                    <label class="field-label" for="slipInput">รูปสลิปที่เห็น QR ชัดเจน (JPG, PNG, WEBP ไม่เกิน 4MB)</label>
+                    <input type="file" id="slipInput" name="slip" accept="image/jpeg,image/png,image/webp" class="input" required>
+                </div>
+                <button type="submit" class="btn-solid plan-btn" id="slipSubmit"><i class="bi bi-shield-check"></i>ตรวจสลิปและเปิดใช้แพ็กเกจ</button>
+            </form>
+            <p class="small-note mt-3 mb-0">ระบบตรวจสลิปกับธนาคารอัตโนมัติภายในไม่กี่วินาที ใช้ได้เฉพาะสลิปที่โอนภายใน {{ max_age_hours }} ชั่วโมง และใช้ได้ครั้งเดียว
+                ถ้าโอนจากธนาคารกรุงเทพ รอประมาณ 5 นาทีหลังโอนก่อนส่งสลิป</p>
+            {% else %}
+            <div class="notice"><i class="bi bi-info-circle"></i><span>ตอนนี้ยังไม่เปิดรับชำระเงินออนไลน์ กรุณาอย่าเพิ่งโอนเงินนะครับ</span></div>
+            {% endif %}
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const btn = document.getElementById("copyAcct");
+    if (btn) btn.addEventListener("click", () => {
+        navigator.clipboard?.writeText(btn.dataset.copy.replace(/-/g, "")).then(() => {
+            btn.innerHTML = '<i class="bi bi-check2"></i>คัดลอกแล้ว';
+            setTimeout(() => { btn.innerHTML = '<i class="bi bi-copy"></i>คัดลอก'; }, 1600);
+        });
+    });
+    const form = document.getElementById("slipForm");
+    if (form) form.addEventListener("submit", () => {
+        const b = document.getElementById("slipSubmit");
+        b.disabled = true; b.innerHTML = '<i class="bi bi-hourglass-split"></i>กำลังตรวจสลิป...';
+    });
+})();
+</script>
+{% endblock %}

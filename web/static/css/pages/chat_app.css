@@ -131,8 +131,8 @@
 }
 .tool-pill:hover, .tool-pill[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
 .mode-menu { width: 280px; }
-.mode-opt span { display: flex; flex-direction: column; }
-.mode-opt small { color: var(--muted); font-size: .76rem; }
+.mode-opt span, .mode-locked > span { display: flex; flex-direction: column; }
+.mode-opt small, .mode-locked small { color: var(--muted); font-size: .76rem; }
 .mode-opt.active { background: var(--active); }
 .mode-note { display: flex; gap: 10px; align-items: center; padding: 6px 12px; font-size: .76rem; color: var(--muted); }
 
@@ -176,3 +176,4 @@
 .dock { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 .welcome-links { margin: 22px 0 0; font-size: .8rem; color: var(--muted); }
 .welcome-links a { color: var(--ink-2); }
+.upgrade-link { margin-top: 10px; display: inline-flex; gap: 6px; align-items: center; text-decoration: none; }

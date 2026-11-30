@@ -24,13 +24,14 @@ services:
     command: uvicorn app.main:app --host 0.0.0.0 --port 8001 --workers 2
     environment:
       # Any provider left empty is skipped; at least one key is needed for real answers.
-      # Text chat: Groq (fast) -> DeepSeek -> Gemini -> OpenAI. Images always go to Gemini (OpenAI as fallback).
+      # Text chat: Groq (fast) -> DeepSeek -> Gemini. Images go to Gemini. OpenAI is skipped while DISABLED_PROVIDERS has it.
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      DISABLED_PROVIDERS: ${DISABLED_PROVIDERS:-openai}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?set AI_INTERNAL_TOKEN in .env.prod}
@@ -68,7 +69,13 @@ services:
       DB_PORT: 3306
       AI_SERVICE_URL: http://ai-service:8001
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?set AI_INTERNAL_TOKEN in .env.prod}
-      AI_DAILY_CHAT_LIMIT: ${AI_DAILY_CHAT_LIMIT:-100}
+      AI_DAILY_CHAT_LIMIT: ${AI_DAILY_CHAT_LIMIT:-10}
+      FREE_DAILY_IMAGE_LIMIT: ${FREE_DAILY_IMAGE_LIMIT:-1}
+      EASYSLIP_API_KEY: ${EASYSLIP_API_KEY:-}
+      PAYMENT_BANK_NAME: ${PAYMENT_BANK_NAME:-ธนาคารกรุงเทพ}
+      PAYMENT_BANK_ID: ${PAYMENT_BANK_ID:-002}
+      PAYMENT_ACCOUNT_NAME: ${PAYMENT_ACCOUNT_NAME:-บจ. ออนไลน์ ซะโลน (ประเทศไทย)}
+      PAYMENT_ACCOUNT_NUMBER: ${PAYMENT_ACCOUNT_NUMBER:-639-7-16623-9}
       AI_DAILY_TOKEN_BUDGET: ${AI_DAILY_TOKEN_BUDGET:-3000000}   # site-wide tokens/day; 0 = no ceiling
       AI_GUEST_BUDGET_SHARE: ${AI_GUEST_BUDGET_SHARE:-0.5}
       AI_PRICES_JSON: ${AI_PRICES_JSON:-}

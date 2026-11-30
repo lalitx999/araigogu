@@ -166,7 +166,7 @@ class ActionTests(Base):
         self.assertTrue(self.act().json()["success"])
         r = self.act().json()
         self.assertFalse(r["success"])
-        self.assertIn("โควตา", r["error"])
+        self.assertIn("แผนฟรี", r["error"])
         self.assertEqual(chat.call_count, 1)
 
     def test_csrf_is_enforced(self):
@@ -212,7 +212,7 @@ class GuestTrialTests(TestCase):
     def test_guest_can_chat_without_an_account_and_nothing_is_saved(self, chat):
         r = self.send("สวัสดี", language="en", difficulty="advanced")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["quota"], {"used": 1, "limit": 3, "remaining": 2})
+        self.assertEqual(r.json()["quota"], {"used": 1, "limit": 3, "remaining": 2, "period": "day"})
         self.assertNotIn("session", r.json())
         self.assertEqual(ChatSession.objects.count(), 0)
         args, kwargs = chat.call_args

@@ -27,7 +27,10 @@ ERRORS = {
     "file_too_large": "ไฟล์รูปภาพมีขนาดใหญ่เกินไป (ไม่เกิน 10MB)",
     "unsupported_image": "รองรับเฉพาะรูป JPG, PNG และ WEBP ครับ",
     "image_too_large": "รูปภาพมีความละเอียดสูงเกินไป ลองย่อรูปก่อนส่งนะครับ",
-    "daily_limit": "วันนี้ใช้ครบโควตาแล้ว ลองใหม่พรุ่งนี้นะครับ",
+    "daily_limit": "วันนี้ใช้ครบ {limit} ข้อความของแผนฟรีแล้ว อัปเกรดเป็น Plus เพื่อคุยต่อได้ทันที หรือรอพรุ่งนี้นะครับ",
+    "monthly_limit": "เดือนนี้ใช้ครบ {limit} ข้อความของแพ็กเกจแล้ว อัปเกรดแพ็กเกจเพื่อคุยต่อได้ทันทีครับ",
+    "image_limit": "วันนี้แนบรูปครบ {limit} รูปของแผนฟรีแล้ว อัปเกรดเป็น Plus เพื่อแนบรูปได้มากขึ้นครับ",
+    "image_limit_month": "เดือนนี้แนบรูปครบ {limit} รูปของแพ็กเกจแล้ว ยังพิมพ์คุยต่อได้ตามปกติครับ",
     "guest_limit": "ทดลองใช้ครบแล้วสำหรับวันนี้ สมัครสมาชิกฟรีเพื่อคุยกับพี่ริวต่อได้เลยครับ",
     "login_required": "เข้าสู่ระบบเพื่อแนบรูปภาพให้พี่ริวช่วยตรวจได้ครับ",
     "verify_required": "ยืนยันอีเมลก่อน แล้วแนบรูปให้พี่ริวช่วยตรวจได้เลยครับ (ลิงก์อยู่ในอีเมลตอนสมัคร)",
@@ -99,13 +102,22 @@ def send_user_message(user, session: ChatSession | None, text: str, *, provider:
 
     if not budget.allows():
         return _error("site_busy", 503)
-    reservation = quota_service.reserve_user(user, ip)
+    limits = quota_service.user_limits(user)
+    if provider == "deepseek" and not limits.deep_mode:
+        provider, model_name = DEFAULT_TEXT_MODEL  # the "deep" mode is a paid feature
+    reservation = quota_service.reserve_user(user, ip, image=bool(images), limits=limits)
     if reservation is None:
-        quota = quota_service.user_quota(user)
+        quota = quota_service.user_quota(user, limits)
         if not user.email_verified:
             return {"error": "verify_for_more", "quota": quota.as_dict(), "limit": quota.limit,
                     "message": ERRORS["verify_for_more"].format(limit=settings.AI_DAILY_CHAT_LIMIT or "ไม่จำกัด")}, 429
-        return _error("daily_limit", 429, limit=quota.limit, quota=quota.as_dict())
+        if quota.exhausted or not images:
+            code = "monthly_limit" if limits.monthly else "daily_limit"
+            return {"error": code, "limit": quota.limit, "quota": quota.as_dict(), "upgrade": True,
+                    "message": ERRORS[code].format(limit=quota.limit)}, 429
+        code = "image_limit_month" if limits.monthly else "image_limit"
+        return {"error": code, "limit": limits.images, "upgrade": True,
+                "message": ERRORS[code].format(limit=limits.images)}, 429
     try:
         return _answer_user(user, session, text, images, stored_image, provider, model_name,
                             language, difficulty, reservation)

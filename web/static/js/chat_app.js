@@ -16,6 +16,7 @@
         difficulty: body.dataset.difficulty || "n5",
         locked: body.dataset.locked === "1",
         sendNewUrl: body.dataset.sendNewUrl,
+        pricingUrl: body.dataset.pricingUrl,
         guestResetUrl: body.dataset.guestResetUrl,
         homeUrl: body.dataset.homeUrl,
     };
@@ -415,6 +416,13 @@
             if (!ok) {
                 if (data.error === "login_required" || data.error === "guest_paused") showJoin();
                 addBot(data.message || data.error || "เชื่อมต่อไม่สำเร็จ ลองใหม่อีกครั้งนะครับ", true);
+                if (data.upgrade && cfg.pricingUrl) {
+                    const link = document.createElement("a");
+                    link.href = cfg.pricingUrl; link.className = "btn-solid btn-sm-pill upgrade-link";
+                    link.innerHTML = '<i class="bi bi-gem"></i>ดูแพ็กเกจ';
+                    thread.lastElementChild.querySelector(".bot-body").appendChild(link);
+                    scrollDown();
+                }
                 if (status === 429) updateQuota(Object.assign({ remaining: 0 }, data.quota || { used: 1, limit: 1 }));
                 return;
             }

@@ -8,6 +8,7 @@
     data-difficulty="{{ current_difficulty }}"
     data-locked="{% if language_locked %}1{% else %}0{% endif %}"
     data-send-new-url="{% url 'chat:send_new' %}"
+    data-pricing-url="{% url 'billing:pricing' %}"
     data-guest-reset-url="{% url 'chat:guest_reset' %}"
     data-bot-avatar="{% static 'img/ryu-128.webp' %}"{% endblock %}
 
@@ -127,9 +128,15 @@
                                 <button type="button" class="dropdown-item mode-opt active" data-provider="groq" data-model="openai/gpt-oss-120b" data-icon="bi-lightning-charge" data-label="เร็ว">
                                     <i class="bi bi-lightning-charge"></i><span><strong>เร็ว</strong><small>ตอบไว เหมาะกับฝึกสนทนา</small></span>
                                 </button>
-                                <button type="button" class="dropdown-item mode-opt" data-provider="deepseek" data-model="deepseek-chat" data-icon="bi-diagram-3" data-label="เจาะลึก">
+                                {% if member_limits.deep_mode %}
+                                <button type="button" class="dropdown-item mode-opt" data-provider="deepseek" data-model="" data-icon="bi-diagram-3" data-label="เจาะลึก">
                                     <i class="bi bi-diagram-3"></i><span><strong>เจาะลึก</strong><small>วิเคราะห์ไวยากรณ์ละเอียด</small></span>
                                 </button>
+                                {% else %}
+                                <a class="dropdown-item mode-locked" href="{% url 'billing:pricing' %}">
+                                    <i class="bi bi-lock"></i><span><strong>เจาะลึก <span class="tag">Plus</span></strong><small>อัปเกรดเพื่อวิเคราะห์ไวยากรณ์ละเอียด</small></span>
+                                </a>
+                                {% endif %}
                                 <div class="dropdown-divider"></div>
                                 <span class="mode-note"><i class="bi bi-image"></i>แนบรูปแล้วจะใช้โมเดลอ่านภาพอัตโนมัติ</span>
                             </div>

@@ -21,7 +21,10 @@ class Settings(BaseSettings):
 
     # DeepSeek
     deepseek_api_key: str = ""
-    deepseek_model: str = "deepseek-chat"
+    deepseek_model: str = "deepseek-flash"
+
+    # Providers never called, even if their key is set (comma separated). OpenAI stays off until it's agreed on.
+    disabled_providers: str = "openai"
 
     # Required: shared secret that the Django web app sends in X-Internal-Token.
     ai_internal_token: str = Field(min_length=1)  # no default: an empty token would accept every caller
