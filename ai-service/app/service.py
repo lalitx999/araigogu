@@ -2,6 +2,7 @@ import json
 import random
 import re
 
+from .config import get_settings
 from .llm import LLM
 from .prompts import (
     BANNED_COMMENT_WORDS,
@@ -105,6 +106,7 @@ async def moderate(llm: LLM, req: ModerateRequest) -> ModerateResponse:
         ],
         temperature=0.2,
         json_mode=True,
+        budget=get_settings().short_budget,
     )
     if not raw:
         return degraded
@@ -149,6 +151,7 @@ async def comment(llm: LLM, req: CommentRequest) -> CommentResponse:
         ],
         temperature=0.2,
         max_tokens=120,
+        budget=get_settings().short_budget,
     )
     if not raw:
         return CommentResponse(comment=random.choice(FALLBACK_COMMENTS), degraded=True)

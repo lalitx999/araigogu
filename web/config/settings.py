@@ -136,6 +136,8 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Arai Go Gu <noreply@localhost>")
 # --- AI service (FastAPI) ---
 AI_SERVICE_URL = env("AI_SERVICE_URL", "http://ai-service:8001")
 AI_INTERNAL_TOKEN = env("AI_INTERNAL_TOKEN", "")
+# Must stay above ai-service's budgets (ai-service/app/config.py: chat_budget=25, short_budget=9),
+# which already include falling back to other providers, so web never gives up on a call still being paid for.
 AI_TIMEOUT_CHAT = 30.0
 AI_TIMEOUT_SHORT = 12.0
 AI_CHAT_HISTORY_LIMIT = 10
