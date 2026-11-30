@@ -33,7 +33,9 @@ H="$(curl -sI "$BASE/")"
 echo "$H" | grep -qi "content-security-policy: default-src 'self'" && ok "CSP header present" || bad "CSP header" "missing"
 HTML="$(curl -s "$BASE/")"
 if [ -z "$HTML" ]; then bad "home page" "empty response"
-elif echo "$HTML" | grep -qE '(src|href)="(https?:)?//'; then bad "external URL in page" "found"
+# canonical/og links point at this site itself; tipme.in.th is the one allowed donation hyperlink
+elif EXT="$(echo "$HTML" | grep -oE '(src|href|content)="(https?:)?//[^"]*"' | grep -vF "$BASE" | grep -v 'tipme\.in\.th')"; then
+  bad "external URL in page" "$(echo "$EXT" | head -1)"
 else ok "page references no external host"; fi
 check "bootstrap css served"  "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/static/vendor/bootstrap/css/bootstrap.min.css")" 200
 check "bootstrap js served"   "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/static/vendor/bootstrap/js/bootstrap.bundle.min.js")" 200
@@ -53,21 +55,25 @@ loc=$(curl -s -b "$JAR" -c "$JAR" -o /dev/null -w '%{redirect_url}' -H "Referer:
 SID="$(echo "$loc" | sed -E 's#.*/chat/([0-9]+)/.*#\1#')"
 [ -n "$SID" ] && ok "create chat session ($SID)" || bad "create chat session" "$loc"
 R="$(post "$BASE/chat/$SID/send/" -H 'Content-Type: application/json' -d '{"message":"สวัสดี สอนคำว่าขอบคุณหน่อย"}')"
-if present "$(echo "$R" | json reply)"; then ok "AI replied"; else echo "  info  no AI reply (expected when OPENAI_API_KEY is empty): $(echo "$R" | json error)"; fi
-check "rename"  "$(post "$BASE/chat/$SID/rename/" -d 'title=Smoke chat' | json title)" "Smoke chat"
+if present "$(echo "$R" | json reply)"; then ok "AI replied"; else echo "  info  no AI reply (expected when no AI key is set): $(echo "$R" | json error)"; fi
+check "chat detail page" "$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$BASE/chat/$SID/")" 200
 
 echo "== community (AJAX)"
-R="$(post "$BASE/community/post/new/" -d 'content=ทดสอบโพสต์จาก smoke test')"
-status="$(echo "$R" | json status)"; PID="$(echo "$R" | json post_id)"
-case "$status" in published) ok "post published (id $PID)";; review) ok "post flagged -> review payload";; *) bad "create post" "$R";; esac
-if [ "$status" = published ]; then
+# posting is a plain form: published -> feed?ryu=<id>, AI asked for an edit -> feed (suggestion modal)
+loc=$(curl -s -b "$JAR" -c "$JAR" -o /dev/null -w '%{redirect_url}' -H "Referer: $BASE/" \
+  --data-urlencode "csrfmiddlewaretoken=$(csrf)" --data-urlencode "content=ทดสอบโพสต์จาก smoke test" "$BASE/community/post/new/")
+PID="$(echo "$loc" | sed -nE 's#.*[?&]ryu=([0-9]+).*#\1#p')"
+if [ -n "$PID" ]; then ok "post published (id $PID)"
+elif echo "$loc" | grep -qE '/community/$'; then ok "post sent to P'Ryu suggestion"
+else bad "create post" "redirect '$loc'"; fi
+if [ -n "$PID" ]; then
   check "like toggle on"  "$(post "$BASE/community/post/$PID/like/" | json active)" True
   check "like toggle off" "$(post "$BASE/community/post/$PID/like/" | json active)" False
   echo "  info  ryu comment created=$(post "$BASE/community/post/$PID/ryu/" | json created) (False is normal in degraded mode)"
   check "comment" "$(post "$BASE/community/post/$PID/comment/" -d 'body=ความเห็นทดสอบ' | json count)" 1
 fi
 present "$(curl -s -b "$JAR" -H 'X-Requested-With: XMLHttpRequest' "$BASE/community/" | json html)" && ok "feed returns JSON fragment" || bad "feed JSON" "no html key"
-present "$(curl -s -b "$JAR" -H 'X-Requested-With: XMLHttpRequest' "$BASE/community/search/?q=smoke" | json html)" && ok "search returns JSON fragment" || bad "search JSON" "no html key"
+check "search page" "$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$BASE/community/search/?q=smoke")" 200
 
 echo "== ai-service auth"
 check "no token -> 401" "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$AI/v1/chat" -H 'Content-Type: application/json' -d '{"message":"x"}')" 401

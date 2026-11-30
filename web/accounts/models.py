@@ -56,3 +56,6 @@ class ConsentLog(models.Model):
     consented_at = models.DateTimeField(auto_now_add=True)
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     platform = models.CharField(max_length=50, default="web")
+
+    def __str__(self):
+        return f"{self.user_id} v{self.policy_version} @ {self.consented_at:%Y-%m-%d}"

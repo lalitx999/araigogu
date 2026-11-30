@@ -1,0 +1,2 @@
+# Developer tools only (not installed in the Docker images)
+ruff==0.17.6

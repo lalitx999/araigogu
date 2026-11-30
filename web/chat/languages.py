@@ -106,7 +106,7 @@ LANGUAGES = [
     {"code": "zu", "name": "ภาษาซูลู"},
 ]
 
-LANGUAGE_NAMES = {l["code"]: l["name"] for l in LANGUAGES}
+LANGUAGE_NAMES = {lang["code"]: lang["name"] for lang in LANGUAGES}
 
 JP_LEVELS = ["n5", "n4", "n3", "n2", "n1"]
 DIFFICULTIES = ["beginner", "intermediate", "advanced"]

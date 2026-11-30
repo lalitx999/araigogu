@@ -20,8 +20,8 @@ from .signals import IMPORTED_CHAT_KEY
 from .starters import POPULAR_LANGUAGES, TOPICS
 
 _POPULAR = [{"code": c, "name": LANGUAGE_NAMES[c]} for c in POPULAR_LANGUAGES]
-_OTHERS = sorted(({"code": l["code"], "name": l["name"]} for l in LANGUAGES if l["code"] not in POPULAR_LANGUAGES),
-                 key=lambda l: l["name"])
+_OTHERS = sorted(({"code": lang["code"], "name": lang["name"]} for lang in LANGUAGES if lang["code"] not in POPULAR_LANGUAGES),
+                 key=lambda lang: lang["name"])
 
 
 def _parse_pk(value):

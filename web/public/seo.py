@@ -51,7 +51,7 @@ def jsonld(*objects) -> str:
     """<script type="application/ld+json"> with '<' escaped so content can never close the tag."""
     graph = {"@context": "https://schema.org", "@graph": [o for o in objects if o]}
     payload = json.dumps(graph, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
-    return mark_safe(f'<script type="application/ld+json">{payload}</script>')
+    return mark_safe(f'<script type="application/ld+json">{payload}</script>')  # noqa: S308 -- '<' escaped above
 
 
 def organization(request) -> dict:
