@@ -1,2 +1,3 @@
 # Developer tools only (not installed in the Docker images)
 ruff==0.17.6
+shellcheck-py==0.11.0.1  # same check as CI: shellcheck --severity=warning scripts/*.sh .github/ci/*.sh

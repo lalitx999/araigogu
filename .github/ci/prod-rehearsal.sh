@@ -63,7 +63,7 @@ done_
 step "web refuses to boot with placeholder secrets"
 # grep for our own message, so a failure for any other reason (e.g. no DB) can't pass this check
 for var in DJANGO_SECRET_KEY AI_INTERNAL_TOKEN; do
-  out="$("${C[@]}" run --rm --no-deps -T -e "$var=change-me" web python -c "import django; django.setup()" 2>&1 || true)"
+  out="$("${C[@]}" run --rm --no-deps -T -e "$var=change-me" web python manage.py check 2>&1 || true)"
   echo "$out" | grep -q "$var is .*placeholder" || { echo "$out"; fail "web did not refuse $var=change-me"; }
 done
 done_
