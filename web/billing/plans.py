@@ -25,6 +25,8 @@ class Plan:
 
 
 PLANS = {
-    "plus": Plan("plus", "Plus", 1, month_price=99, year_price=990, monthly_messages=1000, monthly_images=60),
-    "pro": Plan("pro", "Pro", 2, month_price=249, year_price=2490, monthly_messages=3000, monthly_images=200),
+    "lite": Plan("lite", "Lite", 1, month_price=99, year_price=990, monthly_messages=500, monthly_images=10,
+                 deep_mode=False),
+    "plus": Plan("plus", "Plus", 2, month_price=149, year_price=1490, monthly_messages=1000, monthly_images=60),
+    "pro": Plan("pro", "Pro", 3, month_price=349, year_price=3490, monthly_messages=3000, monthly_images=200),
 }

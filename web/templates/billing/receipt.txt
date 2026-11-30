@@ -1,0 +1,15 @@
+สวัสดีครับ {{ user.full_name }}
+
+ขอบคุณที่สนับสนุนพี่ริวครับ ตรวจสลิปเรียบร้อย แพ็กเกจของคุณพร้อมใช้งานแล้ว
+
+แพ็กเกจ: {{ plan.name }} {{ period_label }}
+ยอดที่ชำระ: {{ payment.paid_amount|floatformat:2 }} บาท
+วันที่ชำระ: {{ payment.slip_date|date:"j M Y H:i" }}
+เลขอ้างอิงสลิป: ...{{ ref_tail }}
+ใช้ได้ตั้งแต่ {{ sub.starts_at|date:"j M Y H:i" }} ถึง {{ sub.ends_at|date:"j M Y H:i" }}
+สิทธิ์: {{ plan.monthly_messages }} ข้อความ และแนบรูป {{ plan.monthly_images }} รูปต่อเดือน
+
+ดูแพ็กเกจและประวัติการชำระเงิน: {{ plans_url }}
+
+แพ็กเกจไม่ต่ออายุอัตโนมัติ เราจะส่งอีเมลเตือนก่อนหมดอายุ 3 วัน
+มีคำถามติดต่อ {{ contact }}

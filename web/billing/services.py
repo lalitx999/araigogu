@@ -16,7 +16,10 @@ from django.db.models import Max
 from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 
-from . import easyslip
+from community.models import Notification
+from community.notifications import notify
+
+from . import easyslip, emails
 from .models import Payment, Subscription
 from .plans import PERIOD_DAYS, PLANS, Plan
 
@@ -186,4 +189,33 @@ def submit_slip(user, plan_code: str, period: str, upload) -> Result:
     except IntegrityError:  # the same slip sent twice at the same moment
         return _reject(user, plan, period, "used", message=_fmt("used"), **reject)
     log.info("slip verified user=%s plan=%s/%s amount=%s", user.pk, plan.code, period, paid)
+    _tell(user, Notification.PAID)
+    emails.send_receipt(payment, sub)
     return Result(True, subscription=sub)
+
+
+def _tell(user, verb: str) -> None:
+    notify(user, verb)  # actor None: shown as from P'Ryu
+
+
+# --- reminders ------------------------------------------------------------------------------------
+
+REMIND_DAYS = 3
+
+
+def remind_renewals(now=None) -> int:
+    """Warn people whose paid time runs out within REMIND_DAYS and who haven't already paid for what comes
+    after. Once per subscription. Run daily (manage.py remind_renewals)."""
+    now = now or timezone.now()
+    due = Subscription.objects.filter(ends_at__gt=now, ends_at__lte=now + timedelta(days=REMIND_DAYS),
+                                      reminded_at__isnull=True).select_related("user")
+    sent = 0
+    for sub in due:
+        continues = Subscription.objects.filter(user=sub.user, starts_at__lte=sub.ends_at, ends_at__gt=sub.ends_at)
+        if not continues.exists():
+            _tell(sub.user, Notification.EXPIRING)
+            emails.send_expiry_reminder(sub)
+            sent += 1
+        sub.reminded_at = now  # also marks "covered by a later plan", so it isn't checked again
+        sub.save(update_fields=["reminded_at"])
+    return sent

@@ -1,0 +1,1 @@
+แพ็กเกจ {{ plan.name }} ของคุณจะหมดอายุ {{ sub.ends_at|date:"j M Y" }}
