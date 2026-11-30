@@ -483,7 +483,7 @@ class ConcurrentReservationTests(TransactionTestCase):
         from chat.services import quota_service
         if connection.vendor == "sqlite":
             raise SkipTest("needs a database with concurrent writers (runs on MySQL in CI)")
-        user = User.objects.create_user("race@b.com", "pw-pw-pw-12", full_name="R")
+        user = User.objects.create_user("race@b.com", "pw-pw-pw-12", full_name="R", email_verified=True)
         results, barrier = [], threading.Barrier(10)
 
         def worker():
