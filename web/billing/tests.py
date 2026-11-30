@@ -27,7 +27,7 @@ def png(name="slip.png"):
     return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
 
 
-def slip_data(amount=99.0, ref="T1", account="xxx-x-x6623-x", bank_id="002", minutes_ago=10, matched=None):
+def slip_data(amount=149.0, ref="T1", account="xxx-x-x6623-x", bank_id="002", minutes_ago=10, matched=None):
     date = (timezone.now() - timedelta(minutes=minutes_ago)).isoformat()
     return {
         "isDuplicate": False, "matchedAccount": matched,
@@ -61,7 +61,7 @@ class SlipTests(TestCase):
     def test_good_slip_starts_the_plan_for_30_days(self):
         r, v = self.submit()
         self.assertTrue(r.ok)
-        self.assertEqual(v.call_args.kwargs["amount"], 99)
+        self.assertEqual(v.call_args.kwargs["amount"], 149)
         sub = services.active_subscription(self.u)
         self.assertEqual(sub.plan, "plus")
         self.assertAlmostEqual((sub.ends_at - sub.starts_at).days, 30)
@@ -69,9 +69,9 @@ class SlipTests(TestCase):
         self.assertEqual((p.status, p.trans_ref, p.sender_name), (Payment.VERIFIED, "T1", "นาย ทดสอบ"))
 
     def test_yearly_costs_ten_months_and_lasts_a_year(self):
-        r, v = self.submit(slip_data(amount=990), period="year")
+        r, v = self.submit(slip_data(amount=1490), period="year")
         self.assertTrue(r.ok)
-        self.assertEqual(v.call_args.kwargs["amount"], 990)
+        self.assertEqual(v.call_args.kwargs["amount"], 1490)
         self.assertEqual((r.subscription.ends_at - r.subscription.starts_at).days, 365)
 
     def test_a_slip_works_only_once(self):
@@ -85,7 +85,7 @@ class SlipTests(TestCase):
         cases = {
             "wrong_account": slip_data(account="xxx-x-x1234-x"),
             "wrong_bank": slip_data(bank_id="004"),
-            "amount_low": slip_data(amount=98.99),
+            "amount_low": slip_data(amount=148.99),
             "too_old": slip_data(minutes_ago=25 * 60),
             "future": slip_data(minutes_ago=-60),
         }
@@ -100,6 +100,13 @@ class SlipTests(TestCase):
     def test_slip_for_pro_paid_at_plus_price_can_be_used_for_plus(self):
         self.assertFalse(self.submit(plan="pro")[0].ok)
         self.assertTrue(self.submit(plan="plus")[0].ok)
+
+    def test_lite_costs_99_and_has_no_deep_mode(self):
+        r, v = self.submit(slip_data(amount=99), plan="lite")
+        self.assertTrue(r.ok)
+        self.assertEqual(v.call_args.kwargs["amount"], 99)
+        limits = quota_service.user_limits(self.u)
+        self.assertEqual((limits.plan, limits.messages, limits.images, limits.deep_mode), ("lite", 500, 10, False))
 
     def test_matched_account_from_easyslip_is_enough(self):
         data = slip_data(account="", matched={"bankNumber": ACCOUNT})
@@ -130,6 +137,9 @@ class SlipTests(TestCase):
         self.assertEqual(services.active_subscription(self.u).plan, "pro")
         later = services.grant(self.u, plus, "month")
         self.assertEqual(later.starts_at, second.ends_at)  # after the last time paid for at plus or higher
+        lite = services.grant(self.u, PLANS["lite"], "month")
+        self.assertEqual(lite.starts_at, later.ends_at)
+        self.assertEqual(services.active_subscription(self.u).plan, "pro")
 
 
 @override_settings(**SLIP, RATE_LIMIT_DISABLED=True)
@@ -140,7 +150,8 @@ class PageTests(TestCase):
     def test_pricing_is_public_and_shows_plans(self):
         r = self.client.get(reverse("billing:pricing"))
         self.assertContains(r, "Plus")
-        self.assertContains(r, "249")
+        self.assertContains(r, "Lite")
+        self.assertContains(r, "349")
 
     def test_pay_page_needs_login_and_shows_the_account(self):
         url = reverse("billing:pay", args=["plus", "month"])

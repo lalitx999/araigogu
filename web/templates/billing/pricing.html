@@ -52,7 +52,7 @@
             <ul class="plan-features">
                 <li><i class="bi bi-check2"></i>{{ p.monthly_messages|intcomma }} ข้อความต่อเดือน</li>
                 <li><i class="bi bi-check2"></i>แนบรูปให้ตรวจ {{ p.monthly_images }} รูปต่อเดือน</li>
-                <li><i class="bi bi-check2"></i>โหมดเร็ว + โหมดเจาะลึก</li>
+                <li><i class="bi bi-check2"></i>{% if p.deep_mode %}โหมดเร็ว + โหมดเจาะลึก{% else %}โหมดเร็ว{% endif %}</li>
                 <li><i class="bi bi-check2"></i>ชุมชนและบันทึกความก้าวหน้า</li>
             </ul>
             <div class="plan-actions">
@@ -65,7 +65,7 @@
 
     <p class="small-note fine-print">
         โควตาของแพ็กเกจรายเดือนและรายปีเริ่มนับใหม่ทุกวันที่ 1 ของเดือน · ซื้อแพ็กเกจเดิมซ้ำจะต่อเวลาจากวันหมดอายุ ·
-        อัปเกรดจาก Plus เป็น Pro เริ่มใช้ทันที ส่วนที่เหลือของ Plus จะใช้ต่อหลัง Pro หมด
+        อัปเกรดเป็นแพ็กเกจที่สูงกว่าเริ่มใช้ทันที ส่วนเวลาที่เหลือของแพ็กเกจเดิมจะใช้ต่อหลังแพ็กเกจใหม่หมด
     </p>
 
     {% if payments %}
