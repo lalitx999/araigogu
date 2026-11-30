@@ -6,6 +6,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from ai_client import budget
 from ai_client import client as ai
 
 from ..languages import DIFFICULTIES, JP_LEVELS, LANGUAGE_NAMES
@@ -29,6 +30,10 @@ ERRORS = {
     "daily_limit": "วันนี้ใช้ครบโควตาแล้ว ลองใหม่พรุ่งนี้นะครับ",
     "guest_limit": "ทดลองใช้ครบแล้วสำหรับวันนี้ สมัครสมาชิกฟรีเพื่อคุยกับพี่ริวต่อได้เลยครับ",
     "login_required": "เข้าสู่ระบบเพื่อแนบรูปภาพให้พี่ริวช่วยตรวจได้ครับ",
+    "verify_required": "ยืนยันอีเมลก่อน แล้วแนบรูปให้พี่ริวช่วยตรวจได้เลยครับ (ลิงก์อยู่ในอีเมลตอนสมัคร)",
+    "verify_for_more": "ใช้ครบโควตาก่อนยืนยันอีเมลแล้ว ยืนยันอีเมลเพื่อคุยต่อได้วันละ {limit} ข้อความครับ",
+    "site_busy": "วันนี้มีคนคุยกับพี่ริวเยอะมาก ระบบพักการตอบชั่วคราว ลองใหม่พรุ่งนี้นะครับ",
+    "guest_paused": "ตอนนี้ปิดทดลองใช้ชั่วคราว สมัครสมาชิกฟรีเพื่อคุยกับพี่ริวต่อได้เลยครับ",
 }
 
 
@@ -76,10 +81,12 @@ def create_session(user, data) -> ChatSession:
 
 
 def send_user_message(user, session: ChatSession | None, text: str, *, provider: str = "", model_name: str = "",
-                      image_file=None, language: str = "ja", difficulty: str = "") -> tuple[dict, int]:
+                      image_file=None, language: str = "ja", difficulty: str = "", ip: str = "") -> tuple[dict, int]:
     """Signed-in user. With session=None the first message also creates the chat (only if the AI answered)."""
     text = (text or "").strip()
     images, stored_image = [], None
+    if image_file and not user.email_verified:
+        return _error("verify_required", 403)
     if image_file:
         try:
             processed = process_upload(image_file)
@@ -90,10 +97,25 @@ def send_user_message(user, session: ChatSession | None, text: str, *, provider:
     if (not text and not images) or len(text) > MAX_MESSAGE_LEN:
         return _error("invalid_message", 400)
 
-    quota = quota_service.user_quota(user)
-    if quota.exhausted:
+    if not budget.allows():
+        return _error("site_busy", 503)
+    reservation = quota_service.reserve_user(user, ip)
+    if reservation is None:
+        quota = quota_service.user_quota(user)
+        if not user.email_verified:
+            return {"error": "verify_for_more", "quota": quota.as_dict(), "limit": quota.limit,
+                    "message": ERRORS["verify_for_more"].format(limit=settings.AI_DAILY_CHAT_LIMIT or "ไม่จำกัด")}, 429
         return _error("daily_limit", 429, limit=quota.limit, quota=quota.as_dict())
+    try:
+        return _answer_user(user, session, text, images, stored_image, provider, model_name,
+                            language, difficulty, reservation)
+    except BaseException:
+        reservation.release()  # anything unexpected: the user keeps the message slot
+        raise
 
+
+def _answer_user(user, session, text, images, stored_image, provider, model_name, language, difficulty,
+                 reservation) -> tuple[dict, int]:
     if session is None:
         language, difficulty = normalize_level(language, difficulty)
         history, language_name, learning_goal = [], LANGUAGE_NAMES[language], ""
@@ -107,6 +129,7 @@ def send_user_message(user, session: ChatSession | None, text: str, *, provider:
                      learning_goal=learning_goal, model_provider=provider, model_name=model_name, images=images)
     if result.get("degraded"):
         # Persist nothing: the client can retry, so saving would create duplicates.
+        reservation.release()
         return {"error": "ai_unavailable", "message": result["reply"], "degraded": True}, 503
 
     used_model = result.get("model_used") or model_name or "default"
@@ -132,7 +155,7 @@ def send_user_message(user, session: ChatSession | None, text: str, *, provider:
         "provider_used": used_provider,
         "degraded": False,
         "session": {"id": session.pk, "title": session.title, "created": created},
-        "quota": quota_service.Quota(quota.used + 1, quota.limit).as_dict(),
+        "quota": quota_service.user_quota(user).as_dict(),
     }, 200
 
 
@@ -157,10 +180,19 @@ def send_guest_message(store, ip: str, text: str, *, language: str = "ja", diffi
 
     if not store.session_key:
         store.save()  # the quota is keyed by session, so make sure there is one
-    quota = quota_service.guest_quota(ip, store.session_key)
-    if quota.exhausted:
-        return _error("guest_limit", 429, quota=quota.as_dict())
+    if not budget.allows_guests():
+        return _error("guest_paused", 503)
+    reservation = quota_service.reserve_guest(ip, store.session_key)
+    if reservation is None:
+        return _error("guest_limit", 429, quota=quota_service.guest_quota(ip, store.session_key).as_dict())
+    try:
+        return _answer_guest(store, ip, text, language, difficulty, reservation)
+    except BaseException:
+        reservation.release()
+        raise
 
+
+def _answer_guest(store, ip, text, language, difficulty, reservation) -> tuple[dict, int]:
     state = guest_state(store)
     if not state["messages"]:  # the language can only change before the conversation starts
         state["language"], state["difficulty"] = normalize_level(language, difficulty)
@@ -170,9 +202,9 @@ def send_guest_message(store, ip: str, text: str, *, language: str = "ja", diffi
                      language_name=LANGUAGE_NAMES[state["language"]],
                      model_provider=provider, model_name=model_name)
     if result.get("degraded"):
+        reservation.release()
         return {"error": "ai_unavailable", "message": result["reply"], "degraded": True}, 503
 
-    quota_service.consume_guest(ip, store.session_key)
     state["messages"] = (state["messages"] + [
         {"role": "user", "content": text},
         {"role": "assistant", "content": result["reply"]},
@@ -185,7 +217,7 @@ def send_guest_message(store, ip: str, text: str, *, language: str = "ja", diffi
         "model_used": result.get("model_used") or model_name,
         "provider_used": result.get("provider_used") or provider,
         "degraded": False,
-        "quota": quota_service.Quota(quota.used + 1, quota.limit).as_dict(),
+        "quota": quota_service.guest_quota(ip, store.session_key).as_dict(),
     }, 200
 
 

@@ -6,11 +6,16 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from . import service
 from .config import Settings, get_settings
 from .llm import LLM
+from .observability import RequestIdMiddleware, init_sentry, setup_logging
 from .schemas import ChatRequest, ChatResponse, CommentRequest, CommentResponse, ModerateRequest, ModerateResponse
 
-get_settings()  # fail at boot (missing AI_INTERNAL_TOKEN etc.), not on the first request
+_settings = get_settings()  # fail at boot (missing AI_INTERNAL_TOKEN etc.), not on the first request
+setup_logging(_settings.log_format, _settings.log_level)
+init_sentry(_settings.sentry_dsn, _settings.sentry_environment, _settings.sentry_release,
+            _settings.sentry_traces_sample_rate)
 
 app = FastAPI(title="Arai Go Gu AI Service", version="0.1.0")
+app.add_middleware(RequestIdMiddleware)
 
 
 @lru_cache
@@ -28,7 +33,10 @@ def require_token(
 
 @app.get("/health")
 def health(llm: LLM = Depends(get_llm)):
-    return {"status": "ok", "llm_configured": llm.available}
+    """Always 200 while the process is up (the container healthcheck restarts on failure, and a restart
+    can't fix a provider). The body says which providers are answering, as seen by real calls in this
+    worker process; uvicorn runs 2 workers, so two calls can see slightly different histories."""
+    return {**llm.status(), "llm_configured": llm.available}
 
 
 @app.post("/v1/chat", response_model=ChatResponse, dependencies=[Depends(require_token)])

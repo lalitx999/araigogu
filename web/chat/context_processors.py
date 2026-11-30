@@ -28,6 +28,8 @@ def app_shell(request):
     return {
         "topics": TOPICS,
         "member_limit": settings.AI_DAILY_CHAT_LIMIT,
+        "guest_limit": settings.GUEST_DAILY_CHAT_LIMIT,
+        "email_unverified": member and not user.email_verified,
         "nav_section": _section(request),
         "sidebar_sessions": SimpleLazyObject(lambda: chat_selector.sidebar_sessions(user)) if member else [],
         "member_quota": SimpleLazyObject(lambda: quota_service.user_quota(user)) if member else None,

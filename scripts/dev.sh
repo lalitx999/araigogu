@@ -20,6 +20,7 @@ export DJANGO_SECRET_KEY="${DJANGO_SECRET_KEY:-local-dev-only-secret}"
 export DJANGO_DEBUG=1
 export AI_INTERNAL_TOKEN="${AI_INTERNAL_TOKEN:-local-dev-token}"
 export AI_SERVICE_URL="http://127.0.0.1:8001"
+export LOG_FORMAT="${LOG_FORMAT:-text}"   # readable console; production logs JSON lines
 if [ "${USE_MYSQL:-0}" = "1" ]; then
   export DB_HOST=127.0.0.1 DB_PORT="${DB_PORT:-3306}"; unset DB_ENGINE
 else

@@ -387,3 +387,16 @@ img[src*="/img/ryu-"], img[src*="/img/icons/"] { image-rendering: pixelated; }
     .top { padding-top: env(safe-area-inset-top); height: calc(60px + env(safe-area-inset-top)); }
     .install-item, [data-install] { display: none !important; }
 }
+
+/* ---------- notices under the top bar (Django messages, e-mail verification) ---------- */
+.notices { display: grid; gap: 8px; padding: 0 16px 8px; max-width: var(--col-w); width: 100%; margin: 0 auto; }
+.notice-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--glass-strong); color: var(--ink-2); font-size: 0.9rem; box-shadow: var(--shadow);
+}
+.notice-bar > i { font-size: 1.1rem; color: var(--ink); }
+.notice-bar > span { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.notice-bar form { margin: 0; }
+.notice-bar.is-error { border-color: var(--danger); }
+.notice-bar.is-error > i { color: var(--danger); }

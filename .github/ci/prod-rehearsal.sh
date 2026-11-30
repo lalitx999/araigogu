@@ -40,6 +40,41 @@ step "smoke test over HTTPS through Caddy"
 scripts/smoke.sh "$BASE" http://127.0.0.1:18001
 done_
 
+step "request ids follow a request from Caddy through web into ai-service; logs are JSON"
+rid="$(curl -sI "$BASE/" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-request-id"{print $2}')"
+[[ "$rid" =~ ^[0-9a-f-]{36}$ ]] || fail "no Caddy request id on responses (got '$rid')"
+"${C[@]}" logs --no-log-prefix web > /tmp/web.log
+"${C[@]}" logs --no-log-prefix ai-service > /tmp/ai.log
+python3 - "$rid" <<'PY' || fail "request ids / JSON logs check failed"
+import json, sys
+def lines(path):
+    out = []
+    for raw in open(path, encoding="utf-8"):
+        raw = raw.strip()
+        if raw.startswith("{"):
+            out.append(json.loads(raw))  # a broken JSON line fails the step
+    return out
+web, ai = lines("/tmp/web.log"), lines("/tmp/ai.log")
+assert any(l.get("request_id") == sys.argv[1] and l.get("status") == 200 for l in web), "home request not in web log"
+ai_ids = {l["request_id"] for l in ai if str(l.get("route", "")).startswith("/v1/")}
+web_ids = {l.get("request_id") for l in web}
+assert ai_ids, "no /v1/ calls in the ai-service log (the smoke test chats)"
+assert ai_ids & web_ids, f"ai-service ids {ai_ids} never seen in the web log"
+assert not any("สวัสดี" in json.dumps(l, ensure_ascii=False) for l in web + ai), "chat text leaked into logs"
+print(f"ok: {len(web)} web / {len(ai)} ai-service JSON lines, shared ids: {len(ai_ids & web_ids)}")
+PY
+done_
+
+step "uptime endpoint: /healthz/full reports the AI state (no provider keys in CI => 503)"
+body="$(curl -s "$BASE/healthz/full")"
+echo "$body"
+[ "$(code $BASE/healthz/full)" = 503 ] || fail "/healthz/full should be 503 without AI providers"
+if ! echo "$body" | grep -q '"db": "ok"' || ! echo "$body" | grep -q '"ai": "no_providers"'; then
+  fail "unexpected /healthz/full body"
+fi
+[ "$(code $BASE/healthz)" = 200 ] || fail "/healthz must stay 200 (liveness ignores the AI)"
+done_
+
 step "Caddy /media/: serves images with safe headers, refuses everything else"
 "${C[@]}" exec -T web sh -c 'mkdir -p /app/media/ci &&
   python -c "from PIL import Image; Image.new(\"RGB\", (4, 4)).save(\"/app/media/ci/probe.webp\")" &&

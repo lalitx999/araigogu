@@ -21,6 +21,10 @@
 	}
 
 	handle {
-		reverse_proxy web:8000
+		reverse_proxy web:8000 {
+			# a fresh id per request (replacing any the client sent); web logs it, returns it in
+			# X-Request-ID, and forwards it to ai-service, so one id follows a request everywhere
+			header_up X-Request-ID {http.request.uuid}
+		}
 	}
 }

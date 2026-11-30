@@ -12,6 +12,8 @@ urlpatterns = [
     path("register/", views.register, name="register"),
     path("logout/", views.sign_out, name="logout"),
     path("profile/edit/", views.edit_profile, name="edit_profile"),
+    path("verify/resend/", views.resend_verification, name="resend_verification"),
+    path("verify/<uidb64>/<token>/", views.verify_email, name="verify_email"),
     # password reset (e-mail goes to the console backend unless EMAIL_* env is set)
     path("password-reset/", rate_limited("password_reset", by="ip")(auth_views.PasswordResetView.as_view(
         template_name="accounts/password_reset_form.html",

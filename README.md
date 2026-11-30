@@ -87,9 +87,25 @@ scripts/dev.sh test      # เทสต์ทั้งหมด
 | ขอรีเซ็ตรหัส | 5/ชม./IP |
 | ai-service | OpenAI พร้อมกันได้ 8 สาย |
 
-ตัวนับเก็บใน MySQL (DatabaseCache) ใช้ร่วมกันได้ทุก worker; หลัง proxy ต้องตั้ง `DJANGO_BEHIND_PROXY=1` เพื่อใช้ IP จริง
+| งบ AI ทั้งเว็บ | `AI_DAILY_TOKEN_BUDGET` tokens/วัน (prod ค่าเริ่มต้น 3,000,000) ผู้ทดลองใช้ถูกพักเมื่อถึง `AI_GUEST_BUDGET_SHARE` (50%) สมาชิกถูกพักที่ 100% โพสต์ไปรอแอดมินตรวจ ไม่มีคอมเมนต์พี่ริว |
+
+- สมัครแล้วต้องกดลิงก์ยืนยันในอีเมลก่อน ระหว่างนั้นได้โควตาเท่าผู้ทดลองใช้ ใช้เพดานต่อ IP ร่วมกับผู้ทดลองใช้ และแนบรูปไม่ได้ (ส่งลิงก์ใหม่ได้ 3 ครั้ง/ชม.) บัญชีที่มีอยู่ก่อนถูกตั้งเป็นยืนยันแล้ว
+- โควตาแชท (สมาชิก/ผู้ทดลองใช้) นับในตาราง `UsageCounter` จองก่อนเรียก AI ด้วย UPDATE แบบมีเงื่อนไขคำสั่งเดียว (ส่งพร้อมกันก็ไม่เกิน) และคืนให้ถ้า AI ล้ม ลบของเก่าด้วย `python manage.py prune_usage` (ใส่ cron วันละครั้ง)
+- จำนวน token ที่ใช้จริงต่อวัน/provider/model ดูได้ในแอดมิน หัวข้อ AI usage (ตั้ง `AI_PRICES_JSON` เพื่อให้ประมาณเป็นดอลลาร์)
+- rate limit อื่น ๆ เก็บใน MySQL (DatabaseCache) ใช้ร่วมกันได้ทุก worker; หลัง proxy ต้องตั้ง `DJANGO_BEHIND_PROXY=1` เพื่อใช้ IP จริง
+
+## ตรวจสุขภาพระบบ (monitoring)
+| ใช้ทำอะไร | ที่ไหน |
+|---|---|
+| uptime monitor ภายนอก (UptimeRobot, Better Stack ฯลฯ) | `https://โดเมน/healthz/full` ได้ 200 เมื่อ DB และ AI ตอบได้ ได้ 503 เมื่อ DB ล่ม, ai-service ติดต่อไม่ได้ หรือ provider ล้มทุกตัว ตั้งให้เช็คทุก 1–5 นาทีและแจ้งเตือนเมื่อไม่ใช่ 200 |
+| healthcheck ของ Docker | `/healthz` เช็คแค่ DB (ห้ามขึ้นกับ AI ไม่อย่างนั้น AI ล่มจะทำให้ Docker restart เว็บที่ปกติดี) |
+| provider ไหนใช้ได้ | ai-service `/health` (ภายในเท่านั้น): `docker compose exec web python -c "import httpx;print(httpx.get('http://ai-service:8001/health').text)"` สถานะดูจากการเรียกจริง ไม่ยิงทดสอบ (เสียเงิน) ล้มติดกัน 3 ครั้ง = `failing` |
+| error ทั้งสอง service | ตั้ง `SENTRY_DSN` (Sentry หรือ GlitchTip ที่ติดตั้งเอง) ไม่ส่งข้อความแชท, body ของ request, ตัวแปรในโค้ด หรือข้อมูลผู้ใช้ |
+| ตามหนึ่ง request ข้าม service | ทุก response มี `X-Request-ID` (Caddy สร้าง) log ของ web และ ai-service เป็น JSON บรรทัดละรายการ มี `request_id` เดียวกัน: `docker compose logs web ai-service \| grep <id>` |
+
+log ของ web บันทึก route pattern (`/accounts/verify/<uidb64>/<token>/`) แทน path จริง เพราะลิงก์ยืนยันอีเมลและรีเซ็ตรหัสมี token อยู่ใน path ตอน dev ใช้ `LOG_FORMAT=text` (ค่าเริ่มต้นเมื่อ `DJANGO_DEBUG=1`)
 
 ## ยังไม่ได้ทำ (ตั้งใจ)
 
-- ย้ายข้อมูลผู้ใช้/แชทเดิม (ต้องมี hasher รองรับ `$2y$`), ระบบ follow จริง (ปุ่ม Follow/ตัวเลข Followers เป็นแค่หน้าตา เหมือนของเดิม), notification, ยืนยันอีเมล
+- ย้ายข้อมูลผู้ใช้/แชทเดิม (ต้องมี hasher รองรับ `$2y$`), ระบบ follow จริง (ปุ่ม Follow/ตัวเลข Followers เป็นแค่หน้าตา เหมือนของเดิม), notification
 - ข้อจำกัดบน MySQL: "คอมเมนต์พี่ริวหนึ่งอันต่อโพสต์" บังคับด้วยโค้ด ไม่ใช่ unique index (MySQL ไม่รองรับ conditional index)

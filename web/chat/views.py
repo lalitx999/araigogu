@@ -100,7 +100,7 @@ def send_new(request):
     if request.user.is_authenticated:
         payload, status = chat_service.send_user_message(
             request.user, None, data["message"], provider=data["model_provider"], model_name=data["model_name"],
-            image_file=image, language=data["language"], difficulty=data["difficulty"],
+            image_file=image, language=data["language"], difficulty=data["difficulty"], ip=client_ip(request),
         )
         if status == 200:
             payload["session"]["url"] = reverse("chat:detail", args=[payload["session"]["id"]])
@@ -121,7 +121,7 @@ def send(request, pk):
         return JsonResponse({"error": "bad_request"}, status=400)
     payload, status = chat_service.send_user_message(
         request.user, session, data["message"], provider=data["model_provider"], model_name=data["model_name"],
-        image_file=request.FILES.get("image"),
+        image_file=request.FILES.get("image"), ip=client_ip(request),
     )
     return JsonResponse(payload, status=status)
 
@@ -175,7 +175,7 @@ def action(request):
     payload, _ = chat_service.send_user_message(
         request.user, session, request.POST.get("message", ""),
         provider=request.POST.get("model_provider", ""), model_name=request.POST.get("model_name", ""),
-        image_file=request.FILES.get("image"),
+        image_file=request.FILES.get("image"), ip=client_ip(request),
     )
     if "reply" in payload:
         res = {"success": True, "ai_response": payload["reply"]}

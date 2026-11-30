@@ -21,12 +21,21 @@ class ChatRequest(BaseModel):
     images: list[str] = Field(default_factory=list, max_length=5)
 
 
+class Usage(BaseModel):
+    """Tokens billed for this request by the provider that answered (absent when nothing answered)."""
+    provider: str
+    model: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+
 class ChatResponse(BaseModel):
     reply: str
     topic: str
     degraded: bool = False
     model_used: str = ""
     provider_used: str = ""
+    usage: Usage | None = None
 
 
 class ModerateRequest(BaseModel):
@@ -41,6 +50,7 @@ class ModerateResponse(BaseModel):
     confidence: float = 0.0
     # True when the LLM was unavailable and the verdict is NOT a real review.
     degraded: bool = False
+    usage: Usage | None = None
 
 
 class CommentRequest(BaseModel):
@@ -51,3 +61,4 @@ class CommentRequest(BaseModel):
 class CommentResponse(BaseModel):
     comment: str
     degraded: bool = False
+    usage: Usage | None = None

@@ -385,7 +385,7 @@
         post(url, fd).then(({ ok, status, data }) => {
             typing.remove();
             if (!ok) {
-                if (data.error === "login_required") showJoin();
+                if (data.error === "login_required" || data.error === "guest_paused") showJoin();
                 addBot(data.message || data.error || "เชื่อมต่อไม่สำเร็จ ลองใหม่อีกครั้งนะครับ", true);
                 if (status === 429) updateQuota(Object.assign({ remaining: 0 }, data.quota || { used: 1, limit: 1 }));
                 return;

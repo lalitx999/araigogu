@@ -10,6 +10,7 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from openai import AsyncOpenAI
 
@@ -20,6 +21,7 @@ log = logging.getLogger("ai-service.llm")
 TEXT_ORDER = ("groq", "deepseek", "gemini", "openai")  # fast/cheap first
 VISION_ORDER = ("gemini", "openai")  # only these accept image input
 MIN_ATTEMPT_SECONDS = 2.0  # not worth starting a call with less time than this left
+FAILING_AFTER = 3  # consecutive failures before /health reports a provider as failing
 
 BASE_URLS = {
     "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/",
@@ -30,10 +32,47 @@ BASE_URLS = {
 
 
 @dataclass(frozen=True)
+class Completion:
+    content: str | None  # None when every provider failed
+    provider: str
+    model: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+
+@dataclass(frozen=True)
 class Provider:
     name: str
     client: object  # AsyncOpenAI, or a stand-in with the same .chat.completions.create in tests
     default_model: str
+
+
+@dataclass
+class ProviderHealth:
+    """What the real calls to one provider have shown so far. No test calls: those would cost money."""
+    consecutive_failures: int = 0
+    last_success: datetime | None = None
+    last_failure: datetime | None = None
+    last_error: str = ""  # exception type only; messages can echo request content
+
+    def succeeded(self) -> None:
+        self.consecutive_failures, self.last_success = 0, datetime.now(UTC)
+
+    def failed(self, error: str) -> None:
+        self.consecutive_failures += 1
+        self.last_failure, self.last_error = datetime.now(UTC), error
+
+    @property
+    def state(self) -> str:
+        if self.consecutive_failures >= FAILING_AFTER:
+            return "failing"
+        return "ok" if self.last_success else "unknown"  # unknown = not called since this process started
+
+    def as_dict(self) -> dict:
+        iso = lambda t: t.isoformat(timespec="seconds") if t else None  # noqa: E731
+        return {"state": self.state, "consecutive_failures": self.consecutive_failures,
+                "last_success": iso(self.last_success), "last_failure": iso(self.last_failure),
+                "last_error": self.last_error}
 
 
 def build_providers(settings: Settings) -> dict[str, Provider]:
@@ -60,6 +99,15 @@ class LLM:
         self.settings = settings
         self.providers = build_providers(settings) if providers is None else providers
         self._sem = asyncio.Semaphore(settings.max_concurrency)
+        self.health: dict[str, ProviderHealth] = {name: ProviderHealth() for name in self.providers}
+
+    def status(self) -> dict:
+        """For /health. "degraded" = every configured provider is failing, so answers are canned replies."""
+        if not self.providers:
+            return {"status": "no_providers", "providers": {}}
+        states = {name: h.as_dict() for name, h in self.health.items()}
+        all_failing = all(s["state"] == "failing" for s in states.values())
+        return {"status": "degraded" if all_failing else "ok", "providers": states}
 
     @property
     def available(self) -> bool:
@@ -82,9 +130,11 @@ class LLM:
             attempts.append((p, model))
         return attempts
 
+    def _health(self, name: str) -> ProviderHealth:
+        return self.health.setdefault(name, ProviderHealth())
+
     async def complete(self, messages: list[dict], **kwargs) -> str | None:
-        content, _, _ = await self.complete_chat(messages, **kwargs)
-        return content
+        return (await self.complete_chat(messages, **kwargs)).content
 
     async def complete_chat(
         self,
@@ -97,10 +147,10 @@ class LLM:
         json_mode: bool = False,
         max_tokens: int | None = None,
         budget: float | None = None,
-    ) -> tuple[str | None, str, str]:
+    ) -> Completion:
         attempts = self.plan(provider, custom_model, has_images)
         if not attempts:
-            return None, provider or "none", custom_model or "none"
+            return Completion(None, provider or "none", custom_model or "none")
 
         deadline = time.monotonic() + (budget if budget is not None else self.settings.chat_budget)
         failures = []
@@ -123,15 +173,21 @@ class LLM:
                     resp = await asyncio.wait_for(p.client.chat.completions.create(**kwargs, timeout=timeout),
                                                   timeout=timeout)
                     content = resp.choices[0].message.content
+                    usage = getattr(resp, "usage", None)
                 except Exception as e:  # any failure means: try the next provider
                     failures.append(f"{p.name}/{model}: {type(e).__name__}: {e}"[:300])
+                    self._health(p.name).failed(type(e).__name__)
                     log.warning("LLM attempt failed provider=%s model=%s error=%s", p.name, model, type(e).__name__)
                     continue
             if isinstance(content, str) and content.strip():
+                self._health(p.name).succeeded()
                 if failures:
                     log.info("LLM fell back to provider=%s after: %s", p.name, " | ".join(failures))
-                return content, p.name, model
+                return Completion(content, p.name, model,
+                                  prompt_tokens=int(getattr(usage, "prompt_tokens", 0) or 0),
+                                  completion_tokens=int(getattr(usage, "completion_tokens", 0) or 0))
             failures.append(f"{p.name}/{model}: empty reply")
+            self._health(p.name).failed("EmptyReply")
 
         log.error("LLM all providers failed: %s", " | ".join(failures))
-        return None, last[0], last[1]
+        return Completion(None, last[0], last[1])

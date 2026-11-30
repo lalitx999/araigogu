@@ -49,3 +49,20 @@ class Message(models.Model):
     @property
     def image_url(self):
         return self.image.url if self.image else ""
+
+
+class UsageCounter(models.Model):
+    """Per-day counter used for quotas. Reserving is one conditional UPDATE, so two requests sent at the
+    same moment can't both take the last slot (the cache's incr() is a read-then-write, so it can)."""
+
+    scope = models.CharField(max_length=20)  # "user", "guest_sid", "guest_ip"
+    key = models.CharField(max_length=64)
+    day = models.DateField()
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["scope", "key", "day"], name="uniq_usage_scope_key_day")]
+        indexes = [models.Index(fields=["day"])]
+
+    def __str__(self):
+        return f"{self.scope}:{self.key} {self.day} = {self.count}"

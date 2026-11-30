@@ -31,6 +31,26 @@
             </div>
             <div class="top-right">{% block top_right %}{% endblock %}</div>
         </header>
+        {% if messages or email_unverified %}
+        <div class="notices">
+            {% for message in messages %}
+            <div class="notice-bar{% if message.level_tag == 'error' %} is-error{% endif %}" role="status">
+                <i class="bi {% if message.level_tag == 'error' %}bi-exclamation-circle{% else %}bi-check-circle{% endif %}"></i>
+                <span>{{ message }}</span>
+            </div>
+            {% endfor %}
+            {% if email_unverified %}
+            <div class="notice-bar" role="status" id="verifyBanner">
+                <i class="bi bi-envelope-exclamation"></i>
+                <span>ยืนยันอีเมล <b>{{ user.email }}</b> เพื่อคุยได้วันละ {{ member_limit|default:'ไม่จำกัด' }} ข้อความและแนบรูปได้ (ตอนนี้วันละ {{ guest_limit }} ข้อความ)</span>
+                <form method="post" action="{% url 'accounts:resend_verification' %}">
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button type="submit" class="btn-ghost btn-sm-pill">ส่งลิงก์อีกครั้ง</button>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
         {% block main %}
         <div class="page-scroll" id="pageScroll">{% block content %}{% endblock %}</div>
         {% endblock %}

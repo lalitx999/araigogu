@@ -16,4 +16,4 @@ graceful_timeout = 30
 keepalive = 5
 max_requests = 1000  # recycle workers now and then, in case anything leaks
 max_requests_jitter = 100
-accesslog = "-"
+accesslog = None  # web logs one line per request itself, with the request id (config/observability.py)
