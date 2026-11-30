@@ -41,6 +41,7 @@ class Subscription(models.Model):
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
     payment = models.OneToOneField(Payment, null=True, blank=True, on_delete=models.SET_NULL)  # null = added by admin
+    reminded_at = models.DateTimeField(null=True, blank=True)  # "running out soon" sent (remind_renewals)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

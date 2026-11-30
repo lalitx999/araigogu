@@ -9,7 +9,7 @@
 <div class="panel notif-list">
     {% for n in items %}
     <a href="{{ n.url }}" class="row-link notif{% if n.pk in unread %} is-unread{% endif %}">
-        <span class="notif-icon notif-{{ n.verb }}" aria-hidden="true"><i class="bi {% if n.verb == 'like' %}bi-heart-fill{% elif n.verb == 'repost' %}bi-repeat{% elif n.verb == 'follow' %}bi-person-plus-fill{% elif n.verb == 'ryu' %}bi-stars{% else %}bi-chat-fill{% endif %}"></i></span>
+        <span class="notif-icon notif-{{ n.verb }}" aria-hidden="true"><i class="bi {% if n.verb == 'like' %}bi-heart-fill{% elif n.verb == 'repost' %}bi-repeat{% elif n.verb == 'follow' %}bi-person-plus-fill{% elif n.verb == 'ryu' %}bi-stars{% elif n.verb == 'paid' or n.verb == 'expiring' %}bi-gem{% else %}bi-chat-fill{% endif %}"></i></span>
         <img src="{{ n.actor_avatar }}" class="avatar avatar-md" alt="">
         <span class="row-main">
             <span class="row-title d-block"><b>{{ n.actor_name }}</b> {{ n.text }}</span>

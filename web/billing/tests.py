@@ -270,3 +270,61 @@ class EasySlipClientTests(TestCase):
         with self.assertRaises(easyslip.EasySlipError) as e:
             self.call()
         self.assertEqual(e.exception.code, "NOT_CONFIGURED")
+
+
+@override_settings(**SLIP, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", SITE_URL="https://x.test")
+class ReceiptAndReminderTests(TestCase):
+    def setUp(self):
+        from django.core import mail
+        self.mail = mail
+        self.u = User.objects.create_user("r@b.com", "pw-pw-pw-12", full_name="R", email_verified=True)
+
+    def test_verified_slip_sends_receipt_and_notification(self):
+        from community.models import Notification
+        with mock.patch("billing.easyslip.verify", return_value=slip_data(ref="ABCDEF123456")):
+            self.assertTrue(services.submit_slip(self.u, "plus", "month", png()).ok)
+        self.assertEqual(len(self.mail.outbox), 1)
+        body = self.mail.outbox[0].body
+        self.assertIn("Plus", self.mail.outbox[0].subject)
+        self.assertIn("149.00 บาท", body)
+        self.assertIn("...123456", body)  # only the tail of the reference
+        self.assertIn("https://x.test/billing/", body)
+        n = Notification.objects.get(recipient=self.u)
+        self.assertEqual((n.verb, n.url, n.actor_name), ("paid", "/billing/", "พี่ริว"))
+
+    def test_rejected_slip_sends_nothing(self):
+        with mock.patch("billing.easyslip.verify", return_value=slip_data(amount=1)):
+            self.assertFalse(services.submit_slip(self.u, "plus", "month", png()).ok)
+        self.assertEqual(self.mail.outbox, [])
+
+    def test_mail_failure_does_not_undo_the_payment(self):
+        with mock.patch("billing.emails.send_mail", side_effect=OSError("smtp down")), \
+                mock.patch("billing.easyslip.verify", return_value=slip_data()), \
+                self.assertLogs("billing.emails", "ERROR"):
+            self.assertTrue(services.submit_slip(self.u, "plus", "month", png()).ok)
+        self.assertIsNotNone(services.active_subscription(self.u))
+
+    def test_reminds_once_three_days_before_the_end(self):
+        from community.models import Notification
+        sub = services.grant(self.u, PLANS["plus"], "month")
+        self.assertEqual(services.remind_renewals(), 0)  # 30 days left
+        later = sub.ends_at - timedelta(days=2)
+        self.assertEqual(services.remind_renewals(now=later), 1)
+        self.assertEqual(services.remind_renewals(now=later + timedelta(hours=1)), 0)  # only once
+        self.assertEqual(len(self.mail.outbox), 1)
+        self.assertIn("หมดอายุ", self.mail.outbox[0].subject)
+        self.assertTrue(Notification.objects.filter(recipient=self.u, verb="expiring").exists())
+
+    def test_no_reminder_when_already_renewed(self):
+        sub = services.grant(self.u, PLANS["plus"], "month")
+        services.grant(self.u, PLANS["plus"], "month")  # queued right after
+        self.assertEqual(services.remind_renewals(now=sub.ends_at - timedelta(days=1)), 0)
+        self.assertEqual(self.mail.outbox, [])
+
+    def test_command_runs(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+        out = StringIO()
+        call_command("remind_renewals", stdout=out)
+        self.assertIn("sent 0", out.getvalue())

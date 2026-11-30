@@ -92,8 +92,11 @@ class Notification(models.Model):
     """Something that happened to the recipient's account or posts. actor NULL = P'Ryu."""
 
     LIKE, REPOST, COMMENT, RYU, FOLLOW = "like", "repost", "comment", "ryu", "follow"
+    PAID, EXPIRING = "paid", "expiring"  # billing; sent as P'Ryu, link to the plans page
     VERBS = [(LIKE, "ถูกใจโพสต์ของคุณ"), (REPOST, "รีโพสต์โพสต์ของคุณ"), (COMMENT, "คอมเมนต์โพสต์ของคุณ"),
-             (RYU, "คอมเมนต์โพสต์ของคุณ"), (FOLLOW, "เริ่มติดตามคุณ")]
+             (RYU, "คอมเมนต์โพสต์ของคุณ"), (FOLLOW, "เริ่มติดตามคุณ"),
+             (PAID, "แจ้งว่าชำระเงินสำเร็จ แพ็กเกจของคุณพร้อมใช้งานแล้ว"),
+             (EXPIRING, "เตือนว่าแพ็กเกจของคุณจะหมดอายุในไม่กี่วัน ต่ออายุได้ที่หน้าแพ็กเกจ")]
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE,
@@ -127,6 +130,8 @@ class Notification(models.Model):
     @property
     def url(self):
         from django.urls import reverse
+        if self.verb in (self.PAID, self.EXPIRING):
+            return reverse("billing:pricing")
         if self.post_id:
             return reverse("community:detail", args=[self.post_id])
         return reverse("community:profile", args=[self.actor_id]) if self.actor_id else reverse("community:feed")
