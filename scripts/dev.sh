@@ -29,8 +29,10 @@ fi
 setup() {
   [ -x "$PY" ] || python3 -m venv "$VENV"
   "$PY" -m pip install -q --upgrade pip >/dev/null 2>&1 || true
-  "$PY" -m pip install -q "Django>=5.2,<5.3" httpx "whitenoise>=6.7" -r "$ROOT/ai-service/requirements.txt"
-  [ "${USE_MYSQL:-0}" = "1" ] && "$PY" -m pip install -q "mysqlclient>=2.2"
+  # same pinned versions as the Docker images; mysqlclient needs MySQL headers and gunicorn is prod-only
+  grep -vE '^(mysqlclient|gunicorn)==' "$ROOT/web/requirements.txt" > "$VENV/web-requirements.txt"
+  "$PY" -m pip install -q -r "$VENV/web-requirements.txt" -r "$ROOT/ai-service/requirements.txt" -r "$ROOT/requirements-dev.txt"
+  if [ "${USE_MYSQL:-0}" = "1" ]; then "$PY" -m pip install -q "$(grep '^mysqlclient==' "$ROOT/web/requirements.txt")"; fi
   cd "$ROOT/web" && "$PY" manage.py migrate --noinput && "$PY" manage.py createcachetable
   echo "setup done. next: scripts/dev.sh"
 }

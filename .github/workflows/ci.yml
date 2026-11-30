@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"  # same as the Docker images
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check . --output-format github
+
+  ai-service:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ai-service/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q -p no:cacheprovider
+        env:
+          AI_INTERNAL_TOKEN: test
+
+  web-mysql:
+    # Production runs on MySQL, so the Django tests run against the same engine and version.
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root
+          MYSQL_DATABASE: araigogu
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -pci-root --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-secret
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_NAME: araigogu
+      DB_USER: root
+      DB_PASSWORD: ci-root
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: web/requirements.txt
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends default-libmysqlclient-dev pkg-config
+      - run: pip install -r requirements.txt
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py test
+
+  deploy-check:
+    # Django's production checklist with the same env shape as docker-compose.prod.yml.
+    # Known and accepted: W008 (Caddy does the http->https redirect).
+    # W004 (no HSTS) is a real gap, tracked for phase 1; any OTHER warning fails the build.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: grep -vE '^(mysqlclient|gunicorn)==' requirements.txt > /tmp/req.txt && pip install -r /tmp/req.txt
+      - name: manage.py check --deploy
+        env:
+          DB_ENGINE: sqlite
+          DJANGO_SECRET_KEY: ${{ github.run_id }}-ci-only-0123456789-abcdefghijklmnopqrstuvwxyz
+          DJANGO_DEBUG: "0"
+          DJANGO_ALLOWED_HOSTS: example.com
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://example.com
+          DJANGO_BEHIND_PROXY: "1"
+        run: |
+          out="$(python manage.py check --deploy 2>&1)" || { echo "$out"; exit 1; }
+          echo "$out"
+          unexpected="$(echo "$out" | grep -E '^\?: \(|^[a-z_.]+: \(' | grep -vE 'security\.W(004|008)\)' || true)"
+          if [ -n "$unexpected" ]; then echo "::error::new deploy-check issue(s):"; echo "$unexpected"; exit 1; fi
+
+  smoke:
+    # Boots both services the way scripts/dev.sh does and runs the end-to-end smoke test (AI in degraded mode).
+    runs-on: ubuntu-latest
+    needs: [ai-service]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: scripts/dev.sh setup
+      - run: |
+          WEB_PORT=8000 scripts/dev.sh > dev.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf localhost:8000/healthz >/dev/null && curl -sf localhost:8001/health >/dev/null && break
+            sleep 1
+          done
+          scripts/smoke.sh http://localhost:8000 http://localhost:8001
+      - if: failure()
+        run: cat dev.log || true
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t araigogu-web ./web
+      - run: docker build -t araigogu-ai ./ai-service

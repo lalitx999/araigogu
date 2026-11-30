@@ -1,0 +1,24 @@
+# Lint config for web/ and ai-service/. Run: .venv/bin/ruff check .
+target-version = "py312"  # matches the Docker images
+line-length = 150  # existing style; long Thai prompt/content strings stay on one line
+extend-exclude = ["bootstrap-5.3.8-dist", "web/static", "**/migrations"]
+
+[lint]
+# E/W pycodestyle, F pyflakes (unused imports/names, undefined names), I import order,
+# B bugbear (likely bugs), DJ django, UP pyupgrade, S bandit-lite security checks
+select = ["E", "W", "F", "I", "B", "DJ", "UP", "S"]
+ignore = [
+  "B008",  # FastAPI's Depends()/Header() in argument defaults is the framework's own pattern
+  "S311",  # random is only used to pick a fallback comment, never for secrets
+]
+
+[lint.per-file-ignores]
+"**/tests.py" = ["S"]
+"**/tests/*.py" = ["S"]
+"web/accounts/archetypes.py" = ["E501"]  # long story text kept verbatim from the original site
+
+[lint.isort]
+# Django apps live in web/, the FastAPI package is ai-service/app
+known-first-party = ["accounts", "ai_client", "chat", "community", "config", "public", "app"]
+known-third-party = ["django"]
+split-on-trailing-comma = false

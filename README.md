@@ -34,7 +34,11 @@ scripts/dev.sh setup     # ครั้งแรก: สร้าง .venv, ต�
 scripts/dev.sh           # เปิด ai-service (:8001) + web (:8000)  กด Ctrl+C หยุดทั้งคู่
 scripts/dev.sh user      # สร้างแอดมิน
 scripts/dev.sh test      # เทสต์ทั้งหมด
+.venv/bin/ruff check .   # lint (ตั้งค่าที่ ruff.toml)
 ```
+
+- เวอร์ชันไลบรารีล็อกตายตัวใน `web/requirements.txt` และ `ai-service/requirements.txt` (เครื่องมือ dev อยู่ใน `requirements-dev.txt`) จะอัปเกรดให้แก้เลขเวอร์ชันแล้วรันเทสต์
+- CI (`.github/workflows/ci.yml`) รันทุก PR: ruff, เทสต์ ai-service, เทสต์ web บน MySQL 8.4, `check --deploy`, smoke test และ build Docker image ใช้ Python 3.12 ตรงกับ Docker
 
 - เว็บ http://localhost:8000 · แอดมิน /admin/ · ai-service http://localhost:8001/health
 - secret อ่านจาก `.env` (สุ่มใหม่ ไม่ได้ copy จากโปรเจกต์เดิม) ใส่คีย์ AI อย่างน้อยหนึ่งตัว (`GEMINI_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`) เพื่อให้ AI ตอบจริง แชทข้อความใช้ Groq ก่อน รูปภาพใช้ Gemini

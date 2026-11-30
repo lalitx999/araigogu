@@ -47,6 +47,7 @@ class LocalAssetsTests(TestCase):
 
     def test_all_referenced_static_files_exist_on_every_page(self):
         from django.contrib.staticfiles import finders
+
         from accounts.models import User
         from chat.models import ChatSession
         from community.models import Post

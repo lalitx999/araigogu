@@ -35,6 +35,9 @@ class Comment(models.Model):
     class Meta:
         ordering = ["created_at"]
 
+    def __str__(self):
+        return f"{self.display_name}: {self.body[:40]}"
+
     @property
     def avatar_url(self):
         from django.templatetags.static import static
@@ -53,6 +56,9 @@ class _UserPost(models.Model):
     class Meta:
         abstract = True
         constraints = [models.UniqueConstraint(fields=["user", "post"], name="uniq_%(class)s_user_post")]
+
+    def __str__(self):
+        return f"{type(self).__name__} user={self.user_id} post={self.post_id}"
 
 
 class Like(_UserPost):

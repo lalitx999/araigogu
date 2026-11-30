@@ -6,10 +6,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from . import service
 from .config import Settings, get_settings
 from .llm import LLM
-from .schemas import (
-    ChatRequest, ChatResponse, CommentRequest, CommentResponse,
-    ModerateRequest, ModerateResponse,
-)
+from .schemas import ChatRequest, ChatResponse, CommentRequest, CommentResponse, ModerateRequest, ModerateResponse
 
 app = FastAPI(title="Arai Go Gu AI Service", version="0.1.0")
 

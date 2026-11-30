@@ -51,6 +51,7 @@ class DashboardTests(Base):
 class ProgressTests(Base):
     def test_streak_activity_and_language_stats(self):
         from datetime import timedelta
+
         from django.utils import timezone
         now = timezone.now()
         for days_ago in (0, 1, 2, 5):  # streak = 3 (today, yesterday, day before), day 5 breaks it
@@ -106,7 +107,7 @@ class PageTests(Base):
             html = self.client.get(url).content.decode()
             self.assertIn("สวัสดี", html)
             self.assertIn("ยินดีครับ", html)
-            self.assertIn('data-session-id="%d"' % self.s.pk, html)
+            self.assertIn(f'data-session-id="{self.s.pk}"', html)
 
     def test_no_session_shows_welcome_and_garbage_param_is_ignored(self):
         html = self.client.get(reverse("chat:index") + "?session=abc").content.decode()

@@ -234,7 +234,7 @@ class CommentTests(Base):
 
 class ProfileSearchTests(Base):
     def test_profile_timeline_has_posts_and_reposts(self):
-        mine = Post.objects.create(author=self.u, content="โพสต์ของฉัน")
+        Post.objects.create(author=self.u, content="โพสต์ของฉัน")
         theirs = Post.objects.create(author=self.o, content="โพสต์คนอื่น")
         Repost.objects.create(user=self.u, post=theirs)
         html = self.client.get(reverse("community:profile", args=[self.u.pk])).content.decode()
@@ -259,4 +259,4 @@ class ProfileSearchTests(Base):
 
     def test_search_never_suggests_yourself(self):
         html = self.client.get(reverse("community:search")).content.decode()
-        self.assertNotIn(f'<div class="fw-700">\n                    Alice', html)
+        self.assertNotIn('<div class="fw-700">\n                    Alice', html)

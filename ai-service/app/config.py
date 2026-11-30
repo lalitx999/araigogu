@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     deepseek_model: str = "deepseek-chat"
 
     # Required: shared secret that the Django web app sends in X-Internal-Token.
-    ai_internal_token: str = "local-dev-token"
+    ai_internal_token: str = "local-dev-token"  # noqa: S105 -- dev default; refusing it in prod is plan item 1.7
     request_timeout: float = 35.0
     max_concurrency: int = 8  # simultaneous LLM calls
 

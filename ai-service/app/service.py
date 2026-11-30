@@ -4,14 +4,17 @@ import re
 
 from .llm import LLM
 from .prompts import (
-    BANNED_COMMENT_WORDS, CHAT_FALLBACK, CHAT_TOPIC_KEYWORDS, COMMENT_SYSTEM,
-    FALLBACK_COMMENTS, LANGUAGE_NAMES, MODERATION_SYSTEM, TOPICS, chat_system_prompt,
+    BANNED_COMMENT_WORDS,
+    CHAT_FALLBACK,
+    CHAT_TOPIC_KEYWORDS,
+    COMMENT_SYSTEM,
+    FALLBACK_COMMENTS,
+    LANGUAGE_NAMES,
+    MODERATION_SYSTEM,
+    TOPICS,
+    chat_system_prompt,
 )
-from .schemas import (
-    ChatRequest, ChatResponse, CommentRequest, CommentResponse,
-    ModerateRequest, ModerateResponse,
-)
-
+from .schemas import ChatRequest, ChatResponse, CommentRequest, CommentResponse, ModerateRequest, ModerateResponse
 
 # Pictographs, flags, dingbats, keycaps and the joiners/selectors that glue emoji sequences together.
 # Thai, CJK, Latin and ordinary punctuation are outside these ranges.

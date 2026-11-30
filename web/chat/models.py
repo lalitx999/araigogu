@@ -39,6 +39,9 @@ class Message(models.Model):
         ordering = ["created_at", "id"]
         indexes = [models.Index(fields=["role", "created_at"])]
 
+    def __str__(self):
+        return f"{self.role}: {self.content[:40]}"
+
     @property
     def has_image(self):
         return bool(self.image)
