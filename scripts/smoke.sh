@@ -25,8 +25,10 @@ post() { # post URL [curl args...]  -> body; ajax headers + csrf
 
 echo "== services"
 check "web /healthz"        "$(curl -s "$BASE/healthz" | json status)" ok
-check "ai-service /health"  "$(curl -s "$AI/health" | json status)" ok
-echo "   llm_configured: $(curl -s "$AI/health" | json llm_configured)  (false => degraded mode, AI-dependent steps are expected to differ)"
+check "ai-service /health"  "$(curl -s -o /dev/null -w '%{http_code}' "$AI/health")" 200
+echo "   ai status: $(curl -s "$AI/health" | json status)  (no_providers => degraded mode, AI-dependent steps are expected to differ)"
+RID="$(curl -sI "$BASE/" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-request-id"{print $2}')"
+present "$RID" && ok "X-Request-ID on responses" || bad "X-Request-ID" "missing"
 
 echo "== no-CDN guarantees"
 H="$(curl -sI "$BASE/")"

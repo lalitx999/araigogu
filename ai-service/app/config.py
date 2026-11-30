@@ -32,6 +32,14 @@ class Settings(BaseSettings):
     short_budget: float = 9.0  # same, for /v1/moderate and /v1/comment
     max_concurrency: int = 8  # simultaneous LLM calls
 
+    # Logging and error tracking (Sentry or self-hosted GlitchTip; nothing is sent without a DSN)
+    log_format: str = "json"  # "text" for a readable dev console
+    log_level: str = "INFO"
+    sentry_dsn: str = ""
+    sentry_environment: str = "production"
+    sentry_release: str = ""
+    sentry_traces_sample_rate: float = 0.0
+
 
 @lru_cache
 def get_settings() -> Settings:

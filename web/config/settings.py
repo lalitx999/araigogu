@@ -3,6 +3,8 @@ import os
 import sys
 from pathlib import Path
 
+from config.observability import init_sentry, logging_config
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 TESTING = "test" in sys.argv
 
@@ -38,6 +40,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "config.observability.RequestIdMiddleware",  # first, so every later log line carries the request id
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "config.middleware.CSPMiddleware",
@@ -185,9 +188,11 @@ RATE_LIMITS = {
     "verify_resend": (3, 3600),
 }
 
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "root": {"handlers": ["console"], "level": "INFO"},
-}
+# One JSON object per line in production (searchable, carries request_id); readable text in dev.
+LOG_FORMAT = env("LOG_FORMAT", "text" if DEBUG else "json")
+LOGGING = logging_config(LOG_FORMAT, env("LOG_LEVEL", "INFO"))
+
+# Error tracking: Sentry, or self-hosted GlitchTip with the same DSN format. Off without a DSN.
+SENTRY_DSN = env("SENTRY_DSN", "")
+init_sentry(SENTRY_DSN, environment=env("SENTRY_ENVIRONMENT", "development" if DEBUG else "production"),
+            release=env("SENTRY_RELEASE", ""), traces_sample_rate=float(env("SENTRY_TRACES_SAMPLE_RATE", "0")))

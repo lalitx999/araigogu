@@ -252,3 +252,65 @@ def test_llm_reads_usage_from_the_provider_response():
     llm = LLM(_settings(), {"groq": Provider("groq", WithUsage("hi"), "m")})
     r = asyncio.run(llm.complete_chat(MSG))
     assert (r.content, r.prompt_tokens, r.completion_tokens) == ("hi", 120, 30)
+
+
+# --- observability: provider health, request ids, JSON logs (phase 3) ------------------------------
+
+def test_provider_health_follows_real_calls():
+    from app.llm import FAILING_AFTER
+    llm, _ = _llm(groq=RuntimeError("down"), deepseek="ok")
+    assert llm.status()["providers"]["groq"]["state"] == "unknown"
+    for _ in range(FAILING_AFTER):
+        _run(llm)
+    st = llm.status()
+    assert st["status"] == "ok"  # deepseek still answers
+    assert st["providers"]["groq"]["state"] == "failing"
+    assert st["providers"]["groq"]["last_error"] == "RuntimeError"
+    assert st["providers"]["deepseek"]["state"] == "ok" and st["providers"]["deepseek"]["last_success"]
+
+
+def test_one_success_clears_a_failing_provider_and_all_failing_is_degraded():
+    from app.llm import FAILING_AFTER
+    llm, p = _llm(groq=RuntimeError("down"))
+    for _ in range(FAILING_AFTER):
+        _run(llm)
+    assert llm.status()["status"] == "degraded"
+    p["groq"].client.behaviour = "back"
+    _run(llm)
+    assert llm.status()["status"] == "ok"
+    assert llm.status()["providers"]["groq"]["consecutive_failures"] == 0
+
+
+def test_health_endpoint_reports_providers():
+    from app.llm import LLM as RealLLM
+    llm, _ = _llm(groq="hi")
+    app.dependency_overrides[get_llm] = lambda: llm
+    body = TestClient(app).get("/health").json()
+    assert body["status"] == "ok" and body["llm_configured"] is True
+    assert body["providers"]["groq"]["state"] == "unknown"
+    app.dependency_overrides[get_llm] = lambda: RealLLM(_settings())
+    r = TestClient(app).get("/health")
+    assert r.status_code == 200 and r.json()["status"] == "no_providers"
+
+
+def test_request_id_is_kept_or_generated():
+    c, _ = client("x")
+    r = c.post("/v1/chat", headers={**H, "X-Request-ID": "web-abc12345"}, json={"message": "hi"})
+    assert r.headers["x-request-id"] == "web-abc12345"
+    generated = c.post("/v1/chat", headers={**H, "X-Request-ID": "bad id with spaces"},
+                       json={"message": "hi"}).headers["x-request-id"]
+    assert generated != "bad id with spaces" and len(generated) == 32
+
+
+def test_log_lines_carry_the_request_id(caplog):
+    import logging
+
+    from app.observability import JsonFormatter
+    c, _ = client("สวัสดี")
+    with caplog.at_level(logging.INFO, logger="ai-service.request"):
+        c.post("/v1/chat", headers={**H, "X-Request-ID": "trace-0001"}, json={"message": "hi"})
+    record = next(r for r in caplog.records if r.name == "ai-service.request")
+    line = json.loads(JsonFormatter().format(record))
+    assert line["request_id"] == "trace-0001"
+    assert line["route"] == "/v1/chat" and line["status"] == 200 and "duration_ms" in line
+    assert "สวัสดี" not in json.dumps(line, ensure_ascii=False)  # no chat text in the access log

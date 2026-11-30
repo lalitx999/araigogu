@@ -12,6 +12,7 @@ urlpatterns = [
     path("", chat_home, name="home"),  # open the site, land in the chat
     path("", include("public.urls")),
     path("healthz", views.healthz, name="healthz"),
+    path("healthz/full", views.healthz_full, name="healthz_full"),
     path("dashboard/", dashboard, name="dashboard"),
     path("admin/", admin.site.urls),
     path("accounts/", include("accounts.urls")),

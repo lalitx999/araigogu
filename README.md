@@ -94,6 +94,17 @@ scripts/dev.sh test      # เทสต์ทั้งหมด
 - จำนวน token ที่ใช้จริงต่อวัน/provider/model ดูได้ในแอดมิน หัวข้อ AI usage (ตั้ง `AI_PRICES_JSON` เพื่อให้ประมาณเป็นดอลลาร์)
 - rate limit อื่น ๆ เก็บใน MySQL (DatabaseCache) ใช้ร่วมกันได้ทุก worker; หลัง proxy ต้องตั้ง `DJANGO_BEHIND_PROXY=1` เพื่อใช้ IP จริง
 
+## ตรวจสุขภาพระบบ (monitoring)
+| ใช้ทำอะไร | ที่ไหน |
+|---|---|
+| uptime monitor ภายนอก (UptimeRobot, Better Stack ฯลฯ) | `https://โดเมน/healthz/full` ได้ 200 เมื่อ DB และ AI ตอบได้ ได้ 503 เมื่อ DB ล่ม, ai-service ติดต่อไม่ได้ หรือ provider ล้มทุกตัว ตั้งให้เช็คทุก 1–5 นาทีและแจ้งเตือนเมื่อไม่ใช่ 200 |
+| healthcheck ของ Docker | `/healthz` เช็คแค่ DB (ห้ามขึ้นกับ AI ไม่อย่างนั้น AI ล่มจะทำให้ Docker restart เว็บที่ปกติดี) |
+| provider ไหนใช้ได้ | ai-service `/health` (ภายในเท่านั้น): `docker compose exec web python -c "import httpx;print(httpx.get('http://ai-service:8001/health').text)"` สถานะดูจากการเรียกจริง ไม่ยิงทดสอบ (เสียเงิน) ล้มติดกัน 3 ครั้ง = `failing` |
+| error ทั้งสอง service | ตั้ง `SENTRY_DSN` (Sentry หรือ GlitchTip ที่ติดตั้งเอง) ไม่ส่งข้อความแชท, body ของ request, ตัวแปรในโค้ด หรือข้อมูลผู้ใช้ |
+| ตามหนึ่ง request ข้าม service | ทุก response มี `X-Request-ID` (Caddy สร้าง) log ของ web และ ai-service เป็น JSON บรรทัดละรายการ มี `request_id` เดียวกัน: `docker compose logs web ai-service \| grep <id>` |
+
+log ของ web บันทึก route pattern (`/accounts/verify/<uidb64>/<token>/`) แทน path จริง เพราะลิงก์ยืนยันอีเมลและรีเซ็ตรหัสมี token อยู่ใน path ตอน dev ใช้ `LOG_FORMAT=text` (ค่าเริ่มต้นเมื่อ `DJANGO_DEBUG=1`)
+
 ## ยังไม่ได้ทำ (ตั้งใจ)
 
 - ย้ายข้อมูลผู้ใช้/แชทเดิม (ต้องมี hasher รองรับ `$2y$`), ระบบ follow จริง (ปุ่ม Follow/ตัวเลข Followers เป็นแค่หน้าตา เหมือนของเดิม), notification
