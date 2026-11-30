@@ -7,7 +7,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 db_dump="${1:?usage: scripts/restore.sh <db.sql.gz> [media.tar.gz]}"
 media_tar="${2:-}"
-COMPOSE=(docker compose -f docker-compose.prod.yml --env-file .env.prod)
+# COMPOSE_FILE / COMPOSE_PROJECT_NAME / ENV_FILE can be overridden (used to rehearse on a test stack)
+export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
+COMPOSE=(docker compose --env-file "${ENV_FILE:-.env.prod}")
 
 gzip -t "$db_dump"
 [ -z "$media_tar" ] || gzip -t "$media_tar"

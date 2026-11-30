@@ -7,7 +7,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 KEEP=14
-COMPOSE=(docker compose -f docker-compose.prod.yml --env-file .env.prod)
+# COMPOSE_FILE / COMPOSE_PROJECT_NAME / ENV_FILE can be overridden (used to rehearse on a test stack)
+export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
+COMPOSE=(docker compose --env-file "${ENV_FILE:-.env.prod}")
 stamp="$(date +%Y%m%d-%H%M%S)"
 db_out="backups/araigogu-$stamp.sql.gz"
 media_out="backups/media-$stamp.tar.gz"
