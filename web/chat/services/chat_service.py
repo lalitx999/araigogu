@@ -2,8 +2,6 @@
 
 Every public function returns (payload, http_status) so the views stay a thin request -> response layer.
 """
-import base64
-
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
@@ -14,9 +12,9 @@ from ..languages import DIFFICULTIES, JP_LEVELS, LANGUAGE_NAMES
 from ..models import ChatSession, Message
 from ..selectors import chat_selector
 from . import quota_service
+from .images import ImageRejected, process_upload
 
 MAX_MESSAGE_LEN = 2000
-MAX_IMAGE_SIZE = 10 * 1024 * 1024  # 10MB
 GUEST_SESSION_KEY = "guest_chat"
 TEXT_PROVIDERS = ("groq", "deepseek", "openai")
 DEFAULT_TEXT_MODEL = ("groq", "openai/gpt-oss-120b")
@@ -26,6 +24,8 @@ ERRORS = {
     "invalid_message": "ข้อความว่างหรือยาวเกินไป",
     "invalid_image": "อ่านไฟล์รูปภาพไม่ได้ ลองใหม่อีกครั้งนะครับ",
     "file_too_large": "ไฟล์รูปภาพมีขนาดใหญ่เกินไป (ไม่เกิน 10MB)",
+    "unsupported_image": "รองรับเฉพาะรูป JPG, PNG และ WEBP ครับ",
+    "image_too_large": "รูปภาพมีความละเอียดสูงเกินไป ลองย่อรูปก่อนส่งนะครับ",
     "daily_limit": "วันนี้ใช้ครบโควตาแล้ว ลองใหม่พรุ่งนี้นะครับ",
     "guest_limit": "ทดลองใช้ครบแล้วสำหรับวันนี้ สมัครสมาชิกฟรีเพื่อคุยกับพี่ริวต่อได้เลยครับ",
     "login_required": "เข้าสู่ระบบเพื่อแนบรูปภาพให้พี่ริวช่วยตรวจได้ครับ",
@@ -51,20 +51,6 @@ def _route_model(has_images: bool, provider: str, model_name: str) -> tuple[str,
     if provider not in TEXT_PROVIDERS:
         return DEFAULT_TEXT_MODEL
     return provider, model_name or ""
-
-
-def _encode_image(image_file) -> tuple[str | None, str | None]:
-    if image_file.size > MAX_IMAGE_SIZE:
-        return None, "file_too_large"
-    try:
-        data = image_file.read()
-        image_file.seek(0)
-    except (OSError, ValueError):
-        return None, "invalid_image"
-    mime = getattr(image_file, "content_type", "") or "image/jpeg"
-    if not mime.startswith("image/"):
-        return None, "invalid_image"
-    return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}", None
 
 
 def _title_from(text: str) -> str:
@@ -93,12 +79,14 @@ def send_user_message(user, session: ChatSession | None, text: str, *, provider:
                       image_file=None, language: str = "ja", difficulty: str = "") -> tuple[dict, int]:
     """Signed-in user. With session=None the first message also creates the chat (only if the AI answered)."""
     text = (text or "").strip()
-    images = []
+    images, stored_image = [], None
     if image_file:
-        data_url, err = _encode_image(image_file)
-        if err:
-            return _error(err, 400)
-        images.append(data_url)
+        try:
+            processed = process_upload(image_file)
+        except ImageRejected as e:
+            return _error(e.code, 400)
+        images.append(processed.data_url)
+        stored_image = processed.file  # re-encoded copy; the original upload is never saved
     if (not text and not images) or len(text) > MAX_MESSAGE_LEN:
         return _error("invalid_message", 400)
 
@@ -130,7 +118,7 @@ def send_user_message(user, session: ChatSession | None, text: str, *, provider:
                                                  language=language, difficulty=difficulty)
         user_msg = Message.objects.create(
             session=session, role="user", content=text, topic=result.get("topic", ""),
-            model_provider=used_provider, model_name=used_model, image=image_file or None,
+            model_provider=used_provider, model_name=used_model, image=stored_image,
         )
         Message.objects.create(session=session, role="assistant", content=result["reply"],
                                model_provider=used_provider, model_name=used_model)

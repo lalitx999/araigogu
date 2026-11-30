@@ -314,3 +314,101 @@ class MemberNewChatTests(Base):
         import re
         html = self.client.get(reverse("home")).content.decode()
         self.assertIsNone(re.search("[\U0001F000-\U0001FAFF☀-➿]", html))
+
+
+def _image_bytes(fmt="PNG", size=(40, 30), mode="RGB", exif=None, color="red"):
+    import io
+
+    from PIL import Image
+    buf = io.BytesIO()
+    kwargs = {"exif": exif} if exif is not None else {}
+    Image.new(mode, size, color).save(buf, format=fmt, **kwargs)
+    return buf.getvalue()
+
+
+class ImageUploadTests(Base):
+    """Uploads are decoded and re-encoded; nothing the browser claims about the file is trusted."""
+
+    def setUp(self):
+        super().setUp()
+        import shutil
+        import tempfile
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+        override = override_settings(MEDIA_ROOT=self.media)
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def upload(self, data, name="photo.png", content_type="image/png"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return self.client.post(reverse("chat:action"), {
+            "action": "send_message", "message": "ดูรูปนี้", "session_id": self.s.pk,
+            "image": SimpleUploadedFile(name, data, content_type=content_type)})
+
+    @mock.patch("ai_client.client.chat", return_value=OK)
+    def test_valid_image_is_stored_as_random_webp_and_sent_to_ai(self, chat):
+        r = self.upload(_image_bytes("PNG"), name="../../evil name.png")
+        self.assertTrue(r.json()["success"])
+        msg = self.s.messages.get(role="user")
+        self.assertRegex(msg.image.name, r"^chat_attachments/\d{4}/\d{2}/[0-9a-f]{32}\.webp$")
+        self.assertTrue(r.json()["image_url"].endswith(".webp"))
+        images = chat.call_args.kwargs["images"]
+        self.assertEqual(len(images), 1)
+        self.assertTrue(images[0].startswith("data:image/webp;base64,"))
+        self.assertEqual(chat.call_args.kwargs["model_provider"], "gemini")
+
+    @mock.patch("ai_client.client.chat", return_value=OK)
+    def test_exif_location_is_removed(self, _):
+        from PIL import Image
+        exif = Image.Exif()
+        exif[0x8825] = {2: (13.0, 45.0, 0.0)}  # GPSInfo -> GPSLatitude
+        exif[0x0110] = "Secret Camera"  # Model
+        self.assertTrue(self.upload(_image_bytes("JPEG", exif=exif), "a.jpg", "image/jpeg").json()["success"])
+        stored = self.s.messages.get(role="user").image
+        with Image.open(stored.path) as img:
+            self.assertEqual(img.format, "WEBP")
+            self.assertEqual(len(img.getexif()), 0)
+            self.assertNotIn("exif", img.info)
+
+    @mock.patch("ai_client.client.chat", return_value=OK)
+    def test_large_image_is_scaled_down(self, _):
+        from PIL import Image
+        self.assertTrue(self.upload(_image_bytes("PNG", size=(4000, 1000))).json()["success"])
+        with Image.open(self.s.messages.get(role="user").image.path) as img:
+            self.assertEqual(img.size, (2048, 512))
+
+    @mock.patch("ai_client.client.chat", return_value=OK)
+    def test_transparent_png_keeps_alpha(self, _):
+        from PIL import Image
+        self.assertTrue(self.upload(_image_bytes("PNG", mode="RGBA", color=(255, 0, 0, 128))).json()["success"])
+        with Image.open(self.s.messages.get(role="user").image.path) as img:
+            self.assertIn("A", img.getbands())
+
+    @mock.patch("ai_client.client.chat", return_value=OK)
+    def test_script_files_claiming_to_be_images_are_rejected(self, chat):
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+        html = b"<html><script>alert(document.cookie)</script></html>"
+        for data, name, ctype in ((svg, "x.svg", "image/svg+xml"), (svg, "x.png", "image/png"),
+                                  (html, "x.png", "image/png"), (b"\x89PNG....", "x.png", "image/png")):
+            with self.subTest(name=name, ctype=ctype):
+                r = self.upload(data, name, ctype).json()
+                self.assertFalse(r["success"])
+                self.assertIn("รูปภาพ", r["error"])
+        chat.assert_not_called()
+        self.assertEqual(self.s.messages.count(), 0)
+
+    @mock.patch("ai_client.client.chat", return_value=OK)
+    def test_real_image_in_a_format_we_do_not_accept_is_rejected(self, chat):
+        r = self.upload(_image_bytes("GIF"), "a.gif", "image/gif").json()
+        self.assertFalse(r["success"])
+        self.assertIn("JPG", r["error"])
+        chat.assert_not_called()
+
+    @mock.patch("ai_client.client.chat", return_value=OK)
+    def test_oversized_files_and_pixel_bombs_are_rejected_before_the_ai(self, chat):
+        from chat.services import images
+        with mock.patch.object(images, "MAX_UPLOAD_BYTES", 100):
+            self.assertIn("10MB", self.upload(_image_bytes("PNG", size=(200, 200))).json()["error"])
+        with mock.patch.object(images, "MAX_PIXELS", 100):
+            self.assertIn("ความละเอียด", self.upload(_image_bytes("PNG")).json()["error"])
+        chat.assert_not_called()
