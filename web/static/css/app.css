@@ -400,3 +400,14 @@ img[src*="/img/ryu-"], img[src*="/img/icons/"] { image-rendering: pixelated; }
 .notice-bar form { margin: 0; }
 .notice-bar.is-error { border-color: var(--danger); }
 .notice-bar.is-error > i { color: var(--danger); }
+
+/* ---------- unread count (sidebar bell, community header) ---------- */
+.count-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 18px; height: 18px; padding: 0 5px; margin-left: auto; flex: none;
+    border-radius: 999px; background: var(--solid); color: var(--solid-ink);
+    font-size: .68rem; font-weight: 600; line-height: 1;
+}
+.has-badge { position: relative; }
+.has-badge .count-badge { position: absolute; top: 3px; right: 1px; margin: 0; }
+.side-collapsed .side .count-badge { position: absolute; top: 2px; right: 2px; margin: 0; }

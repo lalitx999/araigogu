@@ -86,6 +86,23 @@
 .profile-info h2 { font-size: 1.4rem; font-weight: 600; margin: 0; }
 .profile-bio { margin: 12px 0; line-height: 1.6; white-space: normal; color: var(--ink-2); }
 
+.profile-stats { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.stat-num { color: var(--ink); font-weight: 600; }
+
+/* following / all feed */
+.feed-tabs { display: flex; gap: 4px; margin: 16px 0 4px; border-bottom: 1px solid var(--line); }
+.feed-tab { padding: 10px 16px; color: var(--muted); text-decoration: none; font-size: .92rem; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.feed-tab:hover { color: var(--ink); }
+.feed-tab.is-on { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+
+/* notifications */
+.notif { gap: 12px; align-items: flex-start; }
+.notif-icon { width: 22px; flex: none; text-align: center; padding-top: 10px; color: var(--muted); }
+.notif-like .bi { color: var(--ink); }
+.notif-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.notif.is-unread { background: var(--hover); }
+.unread-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); flex: none; margin-top: 18px; }
+
 /* search */
 .search-big input { min-height: 52px; font-size: 1rem; border-radius: 999px; }
 .search-big > i { left: 18px; }

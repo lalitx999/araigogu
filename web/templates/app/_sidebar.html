@@ -14,6 +14,10 @@
         <a href="{% url 'community:feed' %}" class="side-item{% if nav_section == 'community' %} active{% endif %}" title="ชุมชน">
             <i class="bi bi-people"></i><span class="label">ชุมชน</span>
         </a>
+        <a href="{% url 'community:notifications' %}" class="side-item{% if request.resolver_match.url_name == 'notifications' %} active{% endif %}" title="การแจ้งเตือน">
+            <i class="bi bi-bell"></i><span class="label">การแจ้งเตือน</span>
+            {% if unread_notifications %}<span class="count-badge" aria-label="ยังไม่ได้อ่าน {{ unread_notifications }} รายการ">{% if unread_notifications > 99 %}99+{% else %}{{ unread_notifications }}{% endif %}</span>{% endif %}
+        </a>
         <a href="{% url 'dashboard' %}" class="side-item{% if nav_section == 'progress' %} active{% endif %}" title="ความก้าวหน้า">
             <i class="bi bi-graph-up"></i><span class="label">ความก้าวหน้า</span>
         </a>

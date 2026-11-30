@@ -1,0 +1,27 @@
+{% extends "community/_base.html" %}
+{% load ryu %}
+{% block title %}การแจ้งเตือน{% endblock %}
+{% block page_title %}การแจ้งเตือน{% endblock %}
+
+{% block feed %}
+<div class="section-title"><span>การแจ้งเตือน</span></div>
+{% if items %}
+<div class="panel notif-list">
+    {% for n in items %}
+    <a href="{{ n.url }}" class="row-link notif{% if n.pk in unread %} is-unread{% endif %}">
+        <span class="notif-icon notif-{{ n.verb }}" aria-hidden="true"><i class="bi {% if n.verb == 'like' %}bi-heart-fill{% elif n.verb == 'repost' %}bi-repeat{% elif n.verb == 'follow' %}bi-person-plus-fill{% elif n.verb == 'ryu' %}bi-stars{% else %}bi-chat-fill{% endif %}"></i></span>
+        <img src="{{ n.actor_avatar }}" class="avatar avatar-md" alt="">
+        <span class="row-main">
+            <span class="row-title d-block"><b>{{ n.actor_name }}</b> {{ n.text }}</span>
+            {% if n.comment %}<span class="row-sub d-block notif-snippet">"{{ n.comment.body|truncatechars:80 }}"</span>
+            {% elif n.post %}<span class="row-sub d-block notif-snippet">{{ n.post.content|truncatechars:80 }}</span>{% endif %}
+            <span class="small-note">{{ n.created_at|ago }}</span>
+        </span>
+        {% if n.pk in unread %}<span class="unread-dot" aria-label="ใหม่"></span>{% endif %}
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty"><i class="bi bi-bell"></i><strong>ยังไม่มีการแจ้งเตือน</strong>เมื่อมีคนถูกใจ คอมเมนต์ หรือติดตามคุณ จะแสดงที่นี่</div>
+{% endif %}
+{% endblock %}

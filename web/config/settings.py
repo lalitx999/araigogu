@@ -64,6 +64,7 @@ TEMPLATES = [{
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
         "chat.context_processors.app_shell",
+        "community.context_processors.notifications",
         "public.context_processors.seo",
     ]},
 }]
@@ -186,6 +187,7 @@ RATE_LIMITS = {
     "login_fail": (10, 900),
     "password_reset": (5, 3600),
     "verify_resend": (3, 3600),
+    "follow": (60, 3600),
 }
 
 # One JSON object per line in production (searchable, carries request_id); readable text in dev.

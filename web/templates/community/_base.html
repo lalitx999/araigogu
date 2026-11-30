@@ -3,6 +3,7 @@
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/community.css' %}">{% endblock %}
 
 {% block top_right %}
+<a href="{% url 'community:notifications' %}" class="icon-btn has-badge{% if request.resolver_match.url_name == 'notifications' %} is-on{% endif %}" title="การแจ้งเตือน" aria-label="การแจ้งเตือน{% if unread_notifications %} ยังไม่ได้อ่าน {{ unread_notifications }} รายการ{% endif %}"><i class="bi bi-bell"></i>{% if unread_notifications %}<span class="count-badge">{% if unread_notifications > 99 %}99+{% else %}{{ unread_notifications }}{% endif %}</span>{% endif %}</a>
 <a href="{% url 'community:search' %}" class="icon-btn{% if request.resolver_match.url_name == 'search' %} is-on{% endif %}" title="ค้นหา" aria-label="ค้นหาในชุมชน"><i class="bi bi-search"></i></a>
 <a href="{% url 'community:profile' user.pk %}" class="icon-btn" title="โปรไฟล์ของฉัน" aria-label="โปรไฟล์ของฉัน"><img src="{{ user.avatar_url }}" alt="" class="avatar avatar-sm"></a>
 {% endblock %}
@@ -19,6 +20,7 @@
             {% with name=request.resolver_match.url_name %}
             <a href="{% url 'community:feed' %}" class="row-link{% if name == 'feed' %} is-on{% endif %}"><i class="bi bi-house"></i><span class="row-main">ฟีด</span></a>
             <a href="{% url 'community:search' %}" class="row-link{% if name == 'search' %} is-on{% endif %}"><i class="bi bi-compass"></i><span class="row-main">สำรวจ</span></a>
+            <a href="{% url 'community:notifications' %}" class="row-link{% if name == 'notifications' %} is-on{% endif %}"><i class="bi bi-bell"></i><span class="row-main">การแจ้งเตือน</span>{% if unread_notifications %}<span class="count-badge">{% if unread_notifications > 99 %}99+{% else %}{{ unread_notifications }}{% endif %}</span>{% endif %}</a>
             <a href="{% url 'community:profile' user.pk %}" class="row-link{% if name == 'profile' and profile.pk == user.pk %} is-on{% endif %}"><i class="bi bi-person"></i><span class="row-main">โปรไฟล์ของฉัน</span></a>
             {% endwith %}
         </nav>

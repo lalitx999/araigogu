@@ -18,3 +18,17 @@ def en_date(value, fmt="M d"):
 def handle(name):
     """'Some Name' -> 'somename' (the original's @handle)."""
     return "".join(str(name or "").split()).lower()
+
+
+@register.filter
+def ago(value):
+    """Thai relative time ("5 นาทีที่แล้ว"). Django's timesince has no Thai translation and prints English."""
+    from django.utils import timezone
+    if not value:
+        return ""
+    seconds = max(0, int((timezone.now() - value).total_seconds()))
+    for size, unit in ((365 * 86400, "ปี"), (30 * 86400, "เดือน"), (7 * 86400, "สัปดาห์"),
+                       (86400, "วัน"), (3600, "ชั่วโมง"), (60, "นาที")):
+        if seconds >= size:
+            return f"{seconds // size} {unit}ที่แล้ว"
+    return "เมื่อสักครู่"

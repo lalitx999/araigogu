@@ -16,13 +16,15 @@ from accounts.archetypes import ARCHETYPE_DATA
 from ai_client import client as ai
 from config.ratelimit import is_ajax, rate_limited
 
-from .models import Bookmark, Comment, Like, Post, Repost
+from . import notifications
+from .models import Bookmark, Comment, Follow, Like, Notification, Post, Repost
 
 User = get_user_model()
 MAX_POST_LEN = 1000
 MAX_COMMENT_LEN = 500
 PENDING_KEY = "pending_post"
 TOGGLES = {"like": Like, "bookmark": Bookmark, "repost": Repost}
+NOTIFY_ON = {"like": Notification.LIKE, "repost": Notification.REPOST}  # bookmarks are private
 
 
 # ---------- helpers ----------
@@ -82,13 +84,27 @@ def _ensure_ryu(post):
     if post.comments.filter(is_ai=True).exists():
         return None
     text = ai.ryu_comment(post.content, post.topic)
-    return Comment.objects.create(post=post, body=text, is_ai=True) if text else None
+    if not text:
+        return None
+    comment = Comment.objects.create(post=post, body=text, is_ai=True)
+    notifications.notify(post.author, Notification.RYU, post=post, comment=comment)
+    return comment
+
+
+def _follow_counts(user) -> dict:
+    return {"followers": Follow.objects.filter(following=user).count(),
+            "following": Follow.objects.filter(follower=user).count()}
 
 
 # ---------- pages ----------
 @login_required
 def feed(request):
-    page = Paginator(_posts_qs(request.user), 20).get_page(request.GET.get("page"))
+    tab = "following" if request.GET.get("tab") == "following" else "all"
+    posts = _posts_qs(request.user)
+    if tab == "following":  # people I follow, plus my own posts so the feed never looks empty after posting
+        followed = Follow.objects.filter(follower=request.user).values("following")
+        posts = posts.filter(Q(author__in=followed) | Q(author=request.user))
+    page = Paginator(posts, 20).get_page(request.GET.get("page"))
     nxt = _next_url(request, page)
     if is_ajax(request):  # "load more"
         return JsonResponse({"html": render_to_string("community/_feed_posts.html", {"page": page}, request), "next": nxt})
@@ -101,6 +117,7 @@ def feed(request):
         pass
     return render(request, "community/feed.html", {
         "page": page,
+        "tab": tab,
         "next_url": nxt,
         "can_post": not _posted_today(request.user),
         "pending": request.session.get(PENDING_KEY),
@@ -119,7 +136,9 @@ def search(request):
             Q(full_name__icontains=q) | Q(email__icontains=q))[:20])
     trends = [{"key": k, "name": v["name"], "count": Post.objects.filter(author__archetype=k).count()}
               for k, v in list(ARCHETYPE_DATA.items())[:5]]
-    suggestions = User.objects.filter(is_active=True).exclude(pk=request.user.pk).order_by("?")[:3]
+    followed = Follow.objects.filter(follower=request.user).values("following")
+    suggestions = (User.objects.filter(is_active=True).exclude(pk=request.user.pk).exclude(pk__in=followed)
+                   .order_by("?")[:3])
     return render(request, "community/search.html", {
         "query": q, "users": users, "trends": trends, "suggestions": suggestions})
 
@@ -137,7 +156,37 @@ def profile(request, user_id):
     return render(request, "community/profile.html", {
         "profile": owner, "posts": timeline, "post_count": len(timeline),
         "is_own_profile": owner.pk == request.user.pk,
+        "is_following": Follow.objects.filter(follower=request.user, following=owner).exists(),
+        "counts": _follow_counts(owner),
     })
+
+
+@login_required
+@rate_limited("follow")
+@require_POST
+def follow(request, user_id):
+    """Toggle following user_id. JSON for the button, redirect back without JS."""
+    target = get_object_or_404(User, pk=user_id, is_active=True)
+    if target.pk == request.user.pk:
+        return JsonResponse({"error": "self"}, status=400) if is_ajax(request) else _back(request)
+    obj, created = Follow.objects.get_or_create(follower=request.user, following=target)
+    if created:
+        notifications.notify(target, Notification.FOLLOW, actor=request.user)
+    else:
+        obj.delete()
+        notifications.withdraw(target, Notification.FOLLOW, actor=request.user)
+    if is_ajax(request):
+        return JsonResponse({"following": created, "followers": _follow_counts(target)["followers"]})
+    return redirect(_safe_referer(request) or reverse("community:profile", args=[target.pk]))
+
+
+@login_required
+def notification_list(request):
+    items = list(Notification.objects.filter(recipient=request.user)
+                 .select_related("actor", "post", "comment")[:50])
+    unread = {n.pk for n in items if n.read_at is None}
+    notifications.mark_all_read(request.user)  # opening the page counts as seeing them
+    return render(request, "community/notifications.html", {"items": items, "unread": unread})
 
 
 @login_required
@@ -201,6 +250,11 @@ def toggle(request, pk, kind):
     obj, created = model.objects.get_or_create(user=request.user, post=post)
     if not created:
         obj.delete()
+    if kind in NOTIFY_ON:
+        if created:
+            notifications.notify(post.author, NOTIFY_ON[kind], actor=request.user, post=post)
+        else:
+            notifications.withdraw(post.author, NOTIFY_ON[kind], actor=request.user, post=post)
     if is_ajax(request):
         return JsonResponse({"active": created, "count": model.objects.filter(post=post).count()})
     return _back(request)
@@ -220,7 +274,8 @@ def add_comment(request, pk):
     if result.moderated:
         return JsonResponse({"error": "inappropriate", "reason": result.reason}, status=400) if is_ajax(request) \
             else redirect(_with_error(target, "inappropriate"))
-    Comment.objects.create(post=post, author=request.user, body=body, needs_review=result.degraded)
+    comment = Comment.objects.create(post=post, author=request.user, body=body, needs_review=result.degraded)
+    notifications.notify(post.author, Notification.COMMENT, actor=request.user, post=post, comment=comment)
     if is_ajax(request):
         return JsonResponse({"ok": True, "count": post.comments.count()})
     return redirect(target)
