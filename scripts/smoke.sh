@@ -71,8 +71,11 @@ else bad "create post" "redirect '$loc'"; fi
 if [ -n "$PID" ]; then
   check "like toggle on"  "$(post "$BASE/community/post/$PID/like/" | json active)" True
   check "like toggle off" "$(post "$BASE/community/post/$PID/like/" | json active)" False
-  echo "  info  ryu comment created=$(post "$BASE/community/post/$PID/ryu/" | json created) (False is normal in degraded mode)"
-  check "comment" "$(post "$BASE/community/post/$PID/comment/" -d 'body=ความเห็นทดสอบ' | json count)" 1
+  RYU="$(post "$BASE/community/post/$PID/ryu/" | json created)"
+  echo "  info  ryu comment created=$RYU (False is normal in degraded mode)"
+  # P'Ryu's comment counts too when the AI is up
+  if [ "$RYU" = "True" ]; then WANT=2; else WANT=1; fi
+  check "comment" "$(post "$BASE/community/post/$PID/comment/" -d 'body=ความเห็นทดสอบ' | json count)" "$WANT"
 fi
 present "$(curl -s -b "$JAR" -H 'X-Requested-With: XMLHttpRequest' "$BASE/community/" | json html)" && ok "feed returns JSON fragment" || bad "feed JSON" "no html key"
 check "search page" "$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$BASE/community/search/?q=smoke")" 200
