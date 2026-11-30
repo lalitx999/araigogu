@@ -62,3 +62,14 @@ class ConsentLog(models.Model):
 
     def __str__(self):
         return f"{self.user_id} v{self.policy_version} @ {self.consented_at:%Y-%m-%d}"
+
+
+class LegacyImport(models.Model):
+    """One row per import of the old PHP site's data (accounts/legacy.py); its presence blocks a second run."""
+
+    source = models.CharField(max_length=255)
+    stats = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.source} @ {self.created_at:%Y-%m-%d %H:%M}"

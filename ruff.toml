@@ -15,10 +15,11 @@ ignore = [
 [lint.per-file-ignores]
 "**/tests.py" = ["S"]
 "**/tests/*.py" = ["S"]
+"**/test_*.py" = ["S"]
 "web/accounts/archetypes.py" = ["E501"]  # long story text kept verbatim from the original site
 
 [lint.isort]
 # Django apps live in web/, the FastAPI package is ai-service/app
-known-first-party = ["accounts", "ai_client", "chat", "community", "config", "public", "app"]
+known-first-party = ["accounts", "ai_client", "billing", "chat", "community", "config", "public", "app"]
 known-third-party = ["django"]
 split-on-trailing-comma = false
