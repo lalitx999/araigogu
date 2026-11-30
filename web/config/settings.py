@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 from pathlib import Path
@@ -33,6 +34,7 @@ INSTALLED_APPS = [
     "chat",
     "community",
     "public",
+    "ai_client",
 ]
 
 MIDDLEWARE = [
@@ -142,6 +144,12 @@ AI_TIMEOUT_CHAT = 30.0
 AI_TIMEOUT_SHORT = 12.0
 AI_CHAT_HISTORY_LIMIT = 10
 AI_DAILY_CHAT_LIMIT = int(env("AI_DAILY_CHAT_LIMIT", "100"))  # per user, 0 = unlimited
+# Site-wide ceiling on tokens per day (all users, all calls). 0 = none. Guests are cut off first, at
+# AI_GUEST_BUDGET_SHARE of it; members keep chatting until 100%. Usage is listed in the admin (AI usage).
+AI_DAILY_TOKEN_BUDGET = int(env("AI_DAILY_TOKEN_BUDGET", "0"))
+AI_GUEST_BUDGET_SHARE = float(env("AI_GUEST_BUDGET_SHARE", "0.5"))
+# Optional USD prices for the admin's cost estimate: {"provider:model": [input $ per 1M tokens, output $ per 1M]}
+AI_PRICES = json.loads(env("AI_PRICES_JSON", "") or "{}")
 
 # Production must not boot with placeholder or missing secrets (the examples ship "change-me").
 # An empty AI_INTERNAL_TOKEN would let anything on the docker network call ai-service and spend AI credit.

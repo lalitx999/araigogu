@@ -30,6 +30,15 @@ BASE_URLS = {
 
 
 @dataclass(frozen=True)
+class Completion:
+    content: str | None  # None when every provider failed
+    provider: str
+    model: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+
+@dataclass(frozen=True)
 class Provider:
     name: str
     client: object  # AsyncOpenAI, or a stand-in with the same .chat.completions.create in tests
@@ -83,8 +92,7 @@ class LLM:
         return attempts
 
     async def complete(self, messages: list[dict], **kwargs) -> str | None:
-        content, _, _ = await self.complete_chat(messages, **kwargs)
-        return content
+        return (await self.complete_chat(messages, **kwargs)).content
 
     async def complete_chat(
         self,
@@ -97,10 +105,10 @@ class LLM:
         json_mode: bool = False,
         max_tokens: int | None = None,
         budget: float | None = None,
-    ) -> tuple[str | None, str, str]:
+    ) -> Completion:
         attempts = self.plan(provider, custom_model, has_images)
         if not attempts:
-            return None, provider or "none", custom_model or "none"
+            return Completion(None, provider or "none", custom_model or "none")
 
         deadline = time.monotonic() + (budget if budget is not None else self.settings.chat_budget)
         failures = []
@@ -123,6 +131,7 @@ class LLM:
                     resp = await asyncio.wait_for(p.client.chat.completions.create(**kwargs, timeout=timeout),
                                                   timeout=timeout)
                     content = resp.choices[0].message.content
+                    usage = getattr(resp, "usage", None)
                 except Exception as e:  # any failure means: try the next provider
                     failures.append(f"{p.name}/{model}: {type(e).__name__}: {e}"[:300])
                     log.warning("LLM attempt failed provider=%s model=%s error=%s", p.name, model, type(e).__name__)
@@ -130,8 +139,10 @@ class LLM:
             if isinstance(content, str) and content.strip():
                 if failures:
                     log.info("LLM fell back to provider=%s after: %s", p.name, " | ".join(failures))
-                return content, p.name, model
+                return Completion(content, p.name, model,
+                                  prompt_tokens=int(getattr(usage, "prompt_tokens", 0) or 0),
+                                  completion_tokens=int(getattr(usage, "completion_tokens", 0) or 0))
             failures.append(f"{p.name}/{model}: empty reply")
 
         log.error("LLM all providers failed: %s", " | ".join(failures))
-        return None, last[0], last[1]
+        return Completion(None, last[0], last[1])

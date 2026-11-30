@@ -65,6 +65,9 @@ services:
       AI_SERVICE_URL: http://ai-service:8001
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?set AI_INTERNAL_TOKEN in .env.prod}
       AI_DAILY_CHAT_LIMIT: ${AI_DAILY_CHAT_LIMIT:-100}
+      AI_DAILY_TOKEN_BUDGET: ${AI_DAILY_TOKEN_BUDGET:-3000000}   # site-wide tokens/day; 0 = no ceiling
+      AI_GUEST_BUDGET_SHARE: ${AI_GUEST_BUDGET_SHARE:-0.5}
+      AI_PRICES_JSON: ${AI_PRICES_JSON:-}
       EMAIL_BACKEND: ${EMAIL_BACKEND:-django.core.mail.backends.smtp.EmailBackend}
       EMAIL_HOST: ${EMAIL_HOST:-}
       EMAIL_PORT: ${EMAIL_PORT:-587}

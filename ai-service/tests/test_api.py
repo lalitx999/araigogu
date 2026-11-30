@@ -18,9 +18,10 @@ class FakeLLM:
         self.reply = reply
         self.calls = []
 
-    async def complete(self, messages, **kw):
+    async def complete_chat(self, messages, **kw):
+        from app.llm import Completion
         self.calls.append((messages, kw))
-        return self.reply
+        return Completion(self.reply, "fake", "fake-model", prompt_tokens=11, completion_tokens=7)
 
 
 def client(reply):
@@ -146,7 +147,8 @@ def _llm(settings=None, **behaviours):
 
 
 def _run(llm, **kw):
-    return asyncio.run(llm.complete_chat(MSG, **kw))
+    r = asyncio.run(llm.complete_chat(MSG, **kw))
+    return r.content, r.provider, r.model
 
 
 def test_no_provider_configured_returns_none():
@@ -226,3 +228,27 @@ def test_settings_refuse_a_missing_token(monkeypatch):
         Settings(_env_file=None)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, ai_internal_token="")
+
+
+def test_responses_report_token_usage_of_the_provider_that_answered():
+    c, _ = client("สวัสดีครับ")
+    usage = c.post("/v1/chat", headers=H, json={"message": "hi"}).json()["usage"]
+    assert usage == {"provider": "fake", "model": "fake-model", "prompt_tokens": 11, "completion_tokens": 7}
+    c, _ = client(json.dumps({"moderated": False, "topic": "food"}))
+    assert c.post("/v1/moderate", headers=H, json={"content": "x"}).json()["usage"]["prompt_tokens"] == 11
+    c, _ = client("ดีมาก")
+    assert c.post("/v1/comment", headers=H, json={"content": "x"}).json()["usage"]["completion_tokens"] == 7
+    c, _ = client(None)  # nothing answered: nothing was billed
+    assert c.post("/v1/chat", headers=H, json={"message": "hi"}).json()["usage"] is None
+
+
+def test_llm_reads_usage_from_the_provider_response():
+    class WithUsage(FakeClient):
+        async def _create(self, **kw):
+            r = await super()._create(**kw)
+            r.usage = SimpleNamespace(prompt_tokens=120, completion_tokens=30)
+            return r
+
+    llm = LLM(_settings(), {"groq": Provider("groq", WithUsage("hi"), "m")})
+    r = asyncio.run(llm.complete_chat(MSG))
+    assert (r.content, r.prompt_tokens, r.completion_tokens) == ("hi", 120, 30)

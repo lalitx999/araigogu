@@ -87,7 +87,11 @@ scripts/dev.sh test      # เทสต์ทั้งหมด
 | ขอรีเซ็ตรหัส | 5/ชม./IP |
 | ai-service | OpenAI พร้อมกันได้ 8 สาย |
 
-ตัวนับเก็บใน MySQL (DatabaseCache) ใช้ร่วมกันได้ทุก worker; หลัง proxy ต้องตั้ง `DJANGO_BEHIND_PROXY=1` เพื่อใช้ IP จริง
+| งบ AI ทั้งเว็บ | `AI_DAILY_TOKEN_BUDGET` tokens/วัน (prod ค่าเริ่มต้น 3,000,000) ผู้ทดลองใช้ถูกพักเมื่อถึง `AI_GUEST_BUDGET_SHARE` (50%) สมาชิกถูกพักที่ 100% โพสต์ไปรอแอดมินตรวจ ไม่มีคอมเมนต์พี่ริว |
+
+- โควตาแชท (สมาชิก/ผู้ทดลองใช้) นับในตาราง `UsageCounter` จองก่อนเรียก AI ด้วย UPDATE แบบมีเงื่อนไขคำสั่งเดียว (ส่งพร้อมกันก็ไม่เกิน) และคืนให้ถ้า AI ล้ม ลบของเก่าด้วย `python manage.py prune_usage` (ใส่ cron วันละครั้ง)
+- จำนวน token ที่ใช้จริงต่อวัน/provider/model ดูได้ในแอดมิน หัวข้อ AI usage (ตั้ง `AI_PRICES_JSON` เพื่อให้ประมาณเป็นดอลลาร์)
+- rate limit อื่น ๆ เก็บใน MySQL (DatabaseCache) ใช้ร่วมกันได้ทุก worker; หลัง proxy ต้องตั้ง `DJANGO_BEHIND_PROXY=1` เพื่อใช้ IP จริง
 
 ## ยังไม่ได้ทำ (ตั้งใจ)
 

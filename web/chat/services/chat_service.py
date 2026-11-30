@@ -6,6 +6,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from ai_client import budget
 from ai_client import client as ai
 
 from ..languages import DIFFICULTIES, JP_LEVELS, LANGUAGE_NAMES
@@ -29,6 +30,8 @@ ERRORS = {
     "daily_limit": "วันนี้ใช้ครบโควตาแล้ว ลองใหม่พรุ่งนี้นะครับ",
     "guest_limit": "ทดลองใช้ครบแล้วสำหรับวันนี้ สมัครสมาชิกฟรีเพื่อคุยกับพี่ริวต่อได้เลยครับ",
     "login_required": "เข้าสู่ระบบเพื่อแนบรูปภาพให้พี่ริวช่วยตรวจได้ครับ",
+    "site_busy": "วันนี้มีคนคุยกับพี่ริวเยอะมาก ระบบพักการตอบชั่วคราว ลองใหม่พรุ่งนี้นะครับ",
+    "guest_paused": "ตอนนี้ปิดทดลองใช้ชั่วคราว สมัครสมาชิกฟรีเพื่อคุยกับพี่ริวต่อได้เลยครับ",
 }
 
 
@@ -90,6 +93,8 @@ def send_user_message(user, session: ChatSession | None, text: str, *, provider:
     if (not text and not images) or len(text) > MAX_MESSAGE_LEN:
         return _error("invalid_message", 400)
 
+    if not budget.allows():
+        return _error("site_busy", 503)
     reservation = quota_service.reserve_user(user)
     if reservation is None:
         quota = quota_service.user_quota(user)
@@ -168,6 +173,8 @@ def send_guest_message(store, ip: str, text: str, *, language: str = "ja", diffi
 
     if not store.session_key:
         store.save()  # the quota is keyed by session, so make sure there is one
+    if not budget.allows_guests():
+        return _error("guest_paused", 503)
     reservation = quota_service.reserve_guest(ip, store.session_key)
     if reservation is None:
         return _error("guest_limit", 429, quota=quota_service.guest_quota(ip, store.session_key).as_dict())

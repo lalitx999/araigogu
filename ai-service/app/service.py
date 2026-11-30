@@ -3,7 +3,7 @@ import random
 import re
 
 from .config import get_settings
-from .llm import LLM
+from .llm import LLM, Completion
 from .prompts import (
     BANNED_COMMENT_WORDS,
     CHAT_FALLBACK,
@@ -15,7 +15,14 @@ from .prompts import (
     TOPICS,
     chat_system_prompt,
 )
-from .schemas import ChatRequest, ChatResponse, CommentRequest, CommentResponse, ModerateRequest, ModerateResponse
+from .schemas import ChatRequest, ChatResponse, CommentRequest, CommentResponse, ModerateRequest, ModerateResponse, Usage
+
+
+def usage_of(result: Completion) -> Usage | None:
+    if not result.content:
+        return None
+    return Usage(provider=result.provider, model=result.model,
+                 prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens)
 
 # Pictographs, flags, dingbats, keycaps and the joiners/selectors that glue emoji sequences together.
 # Thai, CJK, Latin and ordinary punctuation are outside these ranges.
@@ -55,26 +62,15 @@ async def chat(llm: LLM, req: ChatRequest) -> ChatResponse:
     else:
         messages.append({"role": "user", "content": req.message})
 
-    if hasattr(llm, "complete_chat"):
-        reply, provider_used, model_used = await llm.complete_chat(
-            messages,
-            provider=req.model_provider,
-            custom_model=req.model_name,
-            has_images=has_images,
-            temperature=0.7,
-            max_tokens=1500,
-        )
-    else:
-        reply = await llm.complete(
-            messages,
-            provider=req.model_provider,
-            custom_model=req.model_name,
-            has_images=has_images,
-            temperature=0.7,
-            max_tokens=1500,
-        )
-        provider_used = "gemini" if has_images else (req.model_provider or "groq")
-        model_used = req.model_name
+    result = await llm.complete_chat(
+        messages,
+        provider=req.model_provider,
+        custom_model=req.model_name,
+        has_images=has_images,
+        temperature=0.7,
+        max_tokens=1500,
+    )
+    reply, provider_used, model_used = result.content, result.provider, result.model
 
     if not reply:
         return ChatResponse(
@@ -91,6 +87,7 @@ async def chat(llm: LLM, req: ChatRequest) -> ChatResponse:
         degraded=False,
         model_used=model_used or "",
         provider_used=provider_used or "",
+        usage=usage_of(result),
     )
 
 
@@ -99,7 +96,7 @@ async def moderate(llm: LLM, req: ModerateRequest) -> ModerateResponse:
         moderated=False, new_content=req.content, topic="general", confidence=0.0, degraded=True,
         reason="ระบบตรวจสอบอัตโนมัติยังใช้งานไม่ได้ โพสต์นี้จะถูกส่งให้ผู้ดูแลตรวจภายหลัง",
     )
-    raw = await llm.complete(
+    result = await llm.complete_chat(
         [
             {"role": "system", "content": MODERATION_SYSTEM},
             {"role": "user", "content": f"<post>{req.content}</post>"},
@@ -108,8 +105,10 @@ async def moderate(llm: LLM, req: ModerateRequest) -> ModerateResponse:
         json_mode=True,
         budget=get_settings().short_budget,
     )
+    raw = result.content
     if not raw:
         return degraded
+    degraded.usage = usage_of(result)  # tokens were spent even if the answer turns out unusable
     try:
         data = json.loads(raw)
         moderated = bool(data["moderated"])
@@ -128,6 +127,7 @@ async def moderate(llm: LLM, req: ModerateRequest) -> ModerateResponse:
         or ("เนื้อหาบางส่วนอาจไม่เหมาะสมกับชุมชน" if moderated else "เนื้อหาผ่านเกณฑ์ของชุมชน"),
         topic=topic,
         confidence=confidence,
+        usage=usage_of(result),
     )
 
 
@@ -144,7 +144,7 @@ def finalize_comment(text: str) -> str:
 
 async def comment(llm: LLM, req: CommentRequest) -> CommentResponse:
     topic_line = f"หัวข้อโพสต์: {req.topic}\n" if req.topic else ""
-    raw = await llm.complete(
+    result = await llm.complete_chat(
         [
             {"role": "system", "content": COMMENT_SYSTEM},
             {"role": "user", "content": f"{topic_line}<post>{req.content}</post>\n\nเขียนคอมเมนต์ 1 ประโยค"},
@@ -153,6 +153,6 @@ async def comment(llm: LLM, req: CommentRequest) -> CommentResponse:
         max_tokens=120,
         budget=get_settings().short_budget,
     )
-    if not raw:
+    if not result.content:
         return CommentResponse(comment=random.choice(FALLBACK_COMMENTS), degraded=True)
-    return CommentResponse(comment=finalize_comment(raw))
+    return CommentResponse(comment=finalize_comment(result.content), usage=usage_of(result))

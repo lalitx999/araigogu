@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import httpx
 from django.conf import settings
 
+from . import budget, usage
+
 log = logging.getLogger(__name__)
 
 
@@ -17,6 +19,9 @@ class ModerationResult:
     degraded: bool = False
 
 
+KINDS = {"/v1/chat": "chat", "/v1/moderate": "moderate", "/v1/comment": "comment"}
+
+
 def _post(path: str, payload: dict, timeout: float) -> dict | None:
     try:
         resp = httpx.post(
@@ -26,10 +31,13 @@ def _post(path: str, payload: dict, timeout: float) -> dict | None:
             timeout=timeout,
         )
         resp.raise_for_status()
-        return resp.json()
+        data = resp.json()
     except (httpx.HTTPError, ValueError):
         log.exception("ai-service call %s failed", path)
         return None
+    if isinstance(data, dict):
+        usage.record(KINDS.get(path, path), data.get("usage"))
+    return data
 
 
 def chat(message: str, language: str, difficulty: str, history: list[dict],
@@ -57,6 +65,8 @@ def chat(message: str, language: str, difficulty: str, history: list[dict],
 
 
 def moderate(content: str) -> ModerationResult:
+    if not budget.allows():  # out of budget: publish as needs_review, like when the AI is down
+        return ModerationResult(False, content, "ระบบตรวจสอบอัตโนมัติพักชั่วคราว", degraded=True)
     data = _post("/v1/moderate", {"content": content}, settings.AI_TIMEOUT_SHORT)
     if data is None:
         return ModerationResult(False, content, "ระบบตรวจสอบอัตโนมัติยังใช้งานไม่ได้", degraded=True)
@@ -72,6 +82,8 @@ def moderate(content: str) -> ModerationResult:
 
 def ryu_comment(content: str, topic: str | None) -> str | None:
     """Returns None when the AI is unavailable (no canned comments from a dead service)."""
+    if not budget.allows():
+        return None
     data = _post("/v1/comment", {"content": content, "topic": topic}, settings.AI_TIMEOUT_SHORT)
     if not data or data.get("degraded") or not isinstance(data.get("comment"), str):
         return None
