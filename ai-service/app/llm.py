@@ -79,12 +79,13 @@ def build_providers(settings: Settings) -> dict[str, Provider]:
     configured = {
         "gemini": (settings.gemini_api_key, settings.gemini_model or "gemini-2.5-flash"),
         "groq": (settings.groq_api_key, settings.groq_model or "llama-3.3-70b-versatile"),
-        "deepseek": (settings.deepseek_api_key, settings.deepseek_model or "deepseek-chat"),
+        "deepseek": (settings.deepseek_api_key, settings.deepseek_model or "deepseek-flash"),
         "openai": (settings.openai_api_key, settings.openai_model or "gpt-4o-mini"),
     }
+    disabled = {n.strip().lower() for n in settings.disabled_providers.split(",") if n.strip()}
     providers = {}
     for name, (key, model) in configured.items():
-        if not key:
+        if not key or name in disabled:
             continue
         # max_retries=0: the SDK would otherwise retry twice on its own, tripling the worst-case wait.
         # Falling over to the next provider is the retry.

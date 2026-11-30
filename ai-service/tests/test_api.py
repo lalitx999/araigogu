@@ -158,9 +158,17 @@ def test_no_provider_configured_returns_none():
 
 
 def test_real_clients_never_retry_on_their_own():
-    providers = build_providers(_settings(groq_api_key="g", openai_api_key="o"))
-    assert set(providers) == {"groq", "openai"}
+    providers = build_providers(_settings(groq_api_key="g", deepseek_api_key="d"))
+    assert set(providers) == {"groq", "deepseek"}
     assert all(p.client.max_retries == 0 for p in providers.values())
+
+
+def test_openai_is_off_by_default_even_with_a_key():
+    assert set(build_providers(_settings(groq_api_key="g", openai_api_key="o"))) == {"groq"}
+    enabled = _settings(groq_api_key="g", openai_api_key="o", disabled_providers="")
+    assert set(build_providers(enabled)) == {"groq", "openai"}
+    off = _settings(groq_api_key="g", deepseek_api_key="d", disabled_providers="openai, DeepSeek")
+    assert set(build_providers(off)) == {"groq"}
 
 
 def test_first_healthy_provider_answers():
