@@ -55,7 +55,7 @@ case "${1:-run}" in
   setup) setup ;;
   run)   run ;;
   user)  cd "$ROOT/web" && "$PY" manage.py createsuperuser ;;
-  test)  (cd "$ROOT/ai-service" && AI_INTERNAL_TOKEN=test "$PY" -m pytest -q -p no:cacheprovider) && \
+  test)  (cd "$ROOT/ai-service" && AI_INTERNAL_TOKEN="test" "$PY" -m pytest -q -p no:cacheprovider) && \
          (cd "$ROOT/web" && DB_ENGINE=sqlite "$PY" manage.py test) ;;
   *) sed -n '2,12p' "$0"; exit 1 ;;
 esac

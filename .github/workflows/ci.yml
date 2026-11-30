@@ -19,13 +19,13 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install -r requirements-dev.txt
       - run: ruff check . --output-format github
-      - run: shellcheck --severity=warning scripts/*.sh  # shellcheck ships with the ubuntu runner
+      - run: shellcheck --severity=warning scripts/*.sh .github/ci/*.sh  # shellcheck ships with the ubuntu runner
 
   ai-service:
     runs-on: ubuntu-latest
@@ -33,8 +33,8 @@ jobs:
       run:
         working-directory: ai-service
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -58,7 +58,10 @@ jobs:
           --health-cmd="mysqladmin ping -h localhost -uroot -pci-root --silent"
           --health-interval=5s --health-timeout=5s --health-retries=30
     env:
-      DJANGO_SECRET_KEY: ci-only-not-secret
+      # makemigrations runs outside `manage.py test` with DEBUG off, so settings.py's production
+      # secret check applies: CI needs non-placeholder values of the required length.
+      DJANGO_SECRET_KEY: ci-only-not-secret-0123456789-abcdefghijklmnop
+      AI_INTERNAL_TOKEN: ci-only-internal-token-0123456789
       DB_HOST: 127.0.0.1
       DB_PORT: "3306"
       DB_NAME: araigogu
@@ -68,8 +71,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -88,8 +91,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: grep -vE '^(mysqlclient|gunicorn)==' requirements.txt > /tmp/req.txt && pip install -r /tmp/req.txt
@@ -113,8 +116,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [ai-service]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: scripts/dev.sh setup
@@ -134,7 +137,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: .github/ci/prod-rehearsal.sh
       - if: failure()
         run: docker compose --env-file .env.ci logs --no-color --tail 200
@@ -145,7 +148,7 @@ jobs:
   docker-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: docker build -t araigogu-web ./web
       - run: docker build -t araigogu-ai ./ai-service
       - name: prod compose file resolves with the example env
