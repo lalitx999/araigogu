@@ -58,6 +58,9 @@ scripts/dev.sh test      # เทสต์ทั้งหมด
    - web/ai-service จะไม่ยอมเริ่มถ้า `DJANGO_SECRET_KEY` หรือ `AI_INTERNAL_TOKEN` ยังเป็น `change-me` หรือสั้นเกินไป (สร้างด้วย `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`)
    - gunicorn ใช้ worker แบบ gthread (`web/gunicorn.conf.py`, ปรับด้วย `GUNICORN_WORKERS`/`GUNICORN_THREADS`) คนที่รอ AI ไม่ทำให้หน้าอื่นค้าง
    - รูปที่ผู้ใช้อัปโหลดเก็บใน volume `media_data` (ไม่หายตอน rebuild) และ Caddy เสิร์ฟ `/media/` เอง
+   - **เซิร์ฟเวอร์ที่มี nginx ใช้พอร์ต 80/443 อยู่แล้ว (มีเว็บอื่น):** ไม่เปิด Caddy ใช้
+     `docker compose -f docker-compose.prod.yml -f deploy/docker-compose.shared-nginx.yml --env-file .env.prod up -d --build`
+     web ฟังแค่ `127.0.0.1:8040` รูปอัปโหลดอยู่ที่ `/srv/araigogu/media` แล้วเพิ่ม site จาก `deploy/nginx-araigogu.conf` + `certbot --nginx`
 3. สำรองข้อมูล: `scripts/backup.sh` สำรองทั้งฐานข้อมูลและรูป (`media_data`) ตรวจว่าไฟล์สมบูรณ์ก่อนเก็บ เก็บอย่างละ 14 ชุดล่าสุด
    ใส่ cron รายวัน และตั้ง `BACKUP_REMOTE` (rclone) เพื่อส่งสำเนาออกนอกเครื่อง กู้คืนด้วย `scripts/restore.sh <db.sql.gz> [media.tar.gz]`
 4. อีเมลลืมรหัสผ่านใช้ SMTP จาก `EMAIL_*` (ตอน dev พิมพ์ลง console)

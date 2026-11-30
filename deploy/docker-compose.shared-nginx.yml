@@ -1,0 +1,12 @@
+# For a server where another nginx already owns ports 80/443 (other sites live there).
+#   docker compose -f docker-compose.prod.yml -f deploy/docker-compose.shared-nginx.yml --env-file .env.prod up -d --build
+# Caddy is not started; web listens on localhost only and the host's nginx proxies to it
+# (deploy/nginx-araigogu.conf). Uploads go to a host folder so nginx can serve /media/ itself.
+services:
+  caddy:
+    profiles: ["caddy"]  # never started with this file
+  web:
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-8040}:8000"
+    volumes:
+      - ${MEDIA_DIR:-/srv/araigogu/media}:/app/media
