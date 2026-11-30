@@ -10,3 +10,7 @@ db.sqlite3
 staticfiles/
 media/
 *.sql
+
+# database dumps (user data): never commit
+*.sql
+*.sql.gz

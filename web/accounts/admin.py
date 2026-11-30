@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import ConsentLog, User
+from .models import ConsentLog, LegacyImport, User
 
 
 @admin.register(User)
@@ -19,3 +19,4 @@ class AppUserAdmin(UserAdmin):
 
 
 admin.site.register(ConsentLog)
+admin.site.register(LegacyImport)

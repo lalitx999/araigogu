@@ -1,5 +1,6 @@
 # Exact versions so every build is the same. Bump deliberately, then run scripts/dev.sh test.
 Django==5.2.19
+bcrypt==4.3.0  # only to check passwords imported from the old PHP site (accounts/hashers.py)
 mysqlclient==2.3.2
 httpx==0.29.0
 gunicorn==27.0.1

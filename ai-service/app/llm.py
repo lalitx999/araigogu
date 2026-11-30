@@ -75,9 +75,18 @@ class ProviderHealth:
                 "last_error": self.last_error}
 
 
+def billed_tokens(usage) -> tuple[int, int]:
+    """(input, output) as billed. Thinking tokens are billed as output but some providers leave them out of
+    completion_tokens, so output = total - input whenever total says there is more."""
+    prompt = int(getattr(usage, "prompt_tokens", 0) or 0)
+    completion = int(getattr(usage, "completion_tokens", 0) or 0)
+    total = int(getattr(usage, "total_tokens", 0) or 0)
+    return prompt, max(completion, total - prompt)
+
+
 def build_providers(settings: Settings) -> dict[str, Provider]:
     configured = {
-        "gemini": (settings.gemini_api_key, settings.gemini_model or "gemini-2.5-flash"),
+        "gemini": (settings.gemini_api_key, settings.gemini_model or "gemini-3.8-flash"),
         "groq": (settings.groq_api_key, settings.groq_model or "llama-3.3-70b-versatile"),
         "deepseek": (settings.deepseek_api_key, settings.deepseek_model or "deepseek-flash"),
         "openai": (settings.openai_api_key, settings.openai_model or "gpt-4o-mini"),
@@ -162,6 +171,9 @@ class LLM:
                 kwargs["response_format"] = {"type": "json_object"}
             if max_tokens:
                 kwargs["max_tokens"] = max_tokens
+            if p.name == "gemini" and self.settings.gemini_reasoning_effort:
+                # Gemini 3.x "thinks" by default: ~6x the billed output and twice as slow for a tutor reply
+                kwargs["reasoning_effort"] = self.settings.gemini_reasoning_effort
             async with self._sem:  # time spent queueing here counts against the budget
                 remaining = deadline - time.monotonic()
                 if remaining < MIN_ATTEMPT_SECONDS:
@@ -184,9 +196,7 @@ class LLM:
                 self._health(p.name).succeeded()
                 if failures:
                     log.info("LLM fell back to provider=%s after: %s", p.name, " | ".join(failures))
-                return Completion(content, p.name, model,
-                                  prompt_tokens=int(getattr(usage, "prompt_tokens", 0) or 0),
-                                  completion_tokens=int(getattr(usage, "completion_tokens", 0) or 0))
+                return Completion(content, p.name, model, *billed_tokens(usage))
             failures.append(f"{p.name}/{model}: empty reply")
             self._health(p.name).failed("EmptyReply")
 
