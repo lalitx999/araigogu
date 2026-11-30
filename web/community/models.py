@@ -71,3 +71,62 @@ class Bookmark(_UserPost):
 
 class Repost(_UserPost):
     pass
+
+
+class Follow(models.Model):
+    follower = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="following_set")
+    following = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="follower_set")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["follower", "following"], name="uniq_follow"),
+            models.CheckConstraint(condition=~models.Q(follower=models.F("following")), name="no_self_follow"),
+        ]
+
+    def __str__(self):
+        return f"{self.follower_id} -> {self.following_id}"
+
+
+class Notification(models.Model):
+    """Something that happened to the recipient's account or posts. actor NULL = P'Ryu."""
+
+    LIKE, REPOST, COMMENT, RYU, FOLLOW = "like", "repost", "comment", "ryu", "follow"
+    VERBS = [(LIKE, "ถูกใจโพสต์ของคุณ"), (REPOST, "รีโพสต์โพสต์ของคุณ"), (COMMENT, "คอมเมนต์โพสต์ของคุณ"),
+             (RYU, "คอมเมนต์โพสต์ของคุณ"), (FOLLOW, "เริ่มติดตามคุณ")]
+
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE,
+                              related_name="+")
+    verb = models.CharField(max_length=10, choices=VERBS)
+    post = models.ForeignKey(Post, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    comment = models.ForeignKey(Comment, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["recipient", "read_at"], name="notif_recipient_unread")]
+
+    def __str__(self):
+        return f"{self.recipient_id}: {self.verb} by {self.actor_id}"
+
+    @property
+    def actor_name(self):
+        return "พี่ริว" if self.actor is None else self.actor.full_name
+
+    @property
+    def actor_avatar(self):
+        from django.templatetags.static import static
+        return static("img/ryu-128.webp") if self.actor is None else self.actor.avatar_url
+
+    @property
+    def text(self):
+        return dict(self.VERBS)[self.verb]
+
+    @property
+    def url(self):
+        from django.urls import reverse
+        if self.post_id:
+            return reverse("community:detail", args=[self.post_id])
+        return reverse("community:profile", args=[self.actor_id]) if self.actor_id else reverse("community:feed")

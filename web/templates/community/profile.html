@@ -16,6 +16,14 @@
         <img src="{{ profile.avatar_url }}" class="avatar avatar-xl" alt="">
         {% if is_own_profile %}
         <a href="{% url 'accounts:edit_profile' %}" class="btn-ghost btn-sm-pill"><i class="bi bi-pencil"></i>แก้ไขโปรไฟล์</a>
+        {% else %}
+        <form action="{% url 'community:follow' profile.pk %}" method="POST" data-ajax-follow>
+            {% csrf_token %}
+            <button type="submit" class="{% if is_following %}btn-ghost{% else %}btn-solid{% endif %} btn-sm-pill follow-btn"
+                    aria-pressed="{% if is_following %}true{% else %}false{% endif %}">
+                {% if is_following %}<i class="bi bi-person-check"></i><span>กำลังติดตาม</span>{% else %}<i class="bi bi-person-plus"></i><span>ติดตาม</span>{% endif %}
+            </button>
+        </form>
         {% endif %}
     </div>
     <div class="profile-info">
@@ -23,7 +31,11 @@
         <div class="small-note">@{{ profile.full_name|handle }}</div>
         {% if profile.archetype %}<span class="tag tag-solid mt-2"><i class="bi bi-stars"></i>{{ profile.archetype|upper }} Archetype</span>{% endif %}
         <p class="profile-bio">{{ profile.bio|default:"ยังไม่มีคำแนะนำตัว"|linebreaksbr }}</p>
-        <div class="small-note"><b class="text-body">{{ post_count }}</b> โพสต์และรีโพสต์</div>
+        <div class="profile-stats small-note">
+            <span><b class="stat-num">{{ post_count }}</b> โพสต์และรีโพสต์</span>
+            <span><b class="stat-num" id="followerCount">{{ counts.followers }}</b> ผู้ติดตาม</span>
+            <span><b class="stat-num">{{ counts.following }}</b> กำลังติดตาม</span>
+        </div>
     </div>
 </section>
 

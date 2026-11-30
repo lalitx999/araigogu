@@ -6,14 +6,14 @@ from django.urls import reverse
 from accounts.models import User
 from ai_client.client import ModerationResult
 
-from .models import Bookmark, Comment, Like, Post, Repost
+from .models import Bookmark, Comment, Follow, Like, Notification, Post, Repost
 
 PASS = ModerationResult(False, "ok", "ok", "food")
 FLAG = ModerationResult(True, "สะอาดขึ้น", "คำหยาบ", "general")
 DOWN = ModerationResult(False, "ok", "down", "general", degraded=True)
 AJAX = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
 RL = {"post": (10, 3600), "comment": (30, 3600), "ryu": (20, 3600), "register": (5, 3600),
-      "login_fail": (10, 900), "password_reset": (5, 3600)}
+      "login_fail": (10, 900), "password_reset": (5, 3600), "verify_resend": (3, 3600), "follow": (60, 3600)}
 
 
 class Base(TestCase):
@@ -260,3 +260,161 @@ class ProfileSearchTests(Base):
     def test_search_never_suggests_yourself(self):
         html = self.client.get(reverse("community:search")).content.decode()
         self.assertNotIn('<div class="fw-700">\n                    Alice', html)
+
+
+class FollowTests(Base):
+    def test_follow_and_unfollow_from_a_profile(self):
+        r = self.post("community:follow", self.o.pk, **AJAX)
+        self.assertEqual(r.json(), {"following": True, "followers": 1})
+        self.assertTrue(Follow.objects.filter(follower=self.u, following=self.o).exists())
+        html = self.client.get(reverse("community:profile", args=[self.o.pk])).content.decode()
+        self.assertIn("กำลังติดตาม", html)
+        self.assertIn('id="followerCount">1<', html)
+        self.assertEqual(self.post("community:follow", self.o.pk, **AJAX).json(), {"following": False, "followers": 0})
+
+    def test_works_without_js(self):
+        r = self.post("community:follow", self.o.pk)
+        self.assertRedirects(r, reverse("community:profile", args=[self.o.pk]), fetch_redirect_response=False)
+        self.assertEqual(Follow.objects.count(), 1)
+
+    def test_cannot_follow_yourself_or_by_get(self):
+        self.assertEqual(self.post("community:follow", self.u.pk, **AJAX).status_code, 400)
+        self.assertEqual(self.client.get(reverse("community:follow", args=[self.o.pk])).status_code, 405)
+        self.assertEqual(Follow.objects.count(), 0)
+
+    def test_own_profile_has_no_follow_button(self):
+        html = self.client.get(reverse("community:profile", args=[self.u.pk])).content.decode()
+        self.assertNotIn("data-ajax-follow", html)
+        self.assertIn("ผู้ติดตาม", html)
+
+    def test_following_tab_shows_followed_people_and_me(self):
+        stranger = User.objects.create_user("s@b.com", "pw-pw-pw-12", full_name="Stranger")
+        Post.objects.create(author=self.o, content="from bob")
+        Post.objects.create(author=stranger, content="from stranger")
+        Post.objects.create(author=self.u, content="from me")
+        Follow.objects.create(follower=self.u, following=self.o)
+        html = self.client.get(reverse("community:feed"), {"tab": "following"}).content.decode()
+        self.assertIn("from bob", html)
+        self.assertIn("from me", html)
+        self.assertNotIn("from stranger", html)
+        self.assertIn("from stranger", self.client.get(reverse("community:feed")).content.decode())
+
+    def test_following_tab_load_more_keeps_the_tab(self):
+        Follow.objects.create(follower=self.u, following=self.o)
+        Post.objects.bulk_create([Post(author=self.o, content=f"p{i}") for i in range(25)])
+        r = self.client.get(reverse("community:feed"), {"tab": "following"})
+        self.assertIn("tab=following", r.context["next_url"])
+
+    def test_suggestions_skip_people_already_followed(self):
+        Follow.objects.create(follower=self.u, following=self.o)
+        self.assertNotIn(self.o, list(self.client.get(reverse("community:search")).context["suggestions"]))
+
+    @override_settings(RATE_LIMITS={**RL, "follow": (2, 3600)})
+    def test_rate_limited(self):
+        codes = [self.post("community:follow", self.o.pk, **AJAX).status_code for _ in range(3)]
+        self.assertEqual(codes, [200, 200, 429])
+
+
+class NotificationTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.p = Post.objects.create(author=self.o, content="bob's post")
+
+    def bob_inbox(self):
+        return list(Notification.objects.filter(recipient=self.o).values_list("verb", "actor_id"))
+
+    def test_like_repost_comment_follow_notify_the_owner(self):
+        self.post("community:toggle", self.p.pk, "like", **AJAX)
+        self.post("community:toggle", self.p.pk, "repost", **AJAX)
+        with mock.patch("community.views.ai.moderate", return_value=PASS):
+            self.post("community:add_comment", self.p.pk, data={"content": "nice"}, **AJAX)
+        self.post("community:follow", self.o.pk, **AJAX)
+        self.assertCountEqual(self.bob_inbox(), [("like", self.u.pk), ("repost", self.u.pk),
+                                                 ("comment", self.u.pk), ("follow", self.u.pk)])
+
+    def test_bookmarks_are_private(self):
+        self.post("community:toggle", self.p.pk, "bookmark", **AJAX)
+        self.assertEqual(self.bob_inbox(), [])
+
+    def test_own_actions_do_not_notify(self):
+        mine = Post.objects.create(author=self.u, content="mine")
+        self.post("community:toggle", mine.pk, "like", **AJAX)
+        with mock.patch("community.views.ai.moderate", return_value=PASS):
+            self.post("community:add_comment", mine.pk, data={"content": "self"}, **AJAX)
+        self.assertFalse(Notification.objects.exists())
+
+    def test_like_unlike_like_pings_once(self):
+        for _ in range(3):
+            self.post("community:toggle", self.p.pk, "like", **AJAX)
+        self.assertEqual(self.bob_inbox(), [("like", self.u.pk)])
+        self.post("community:toggle", self.p.pk, "like", **AJAX)  # unlike again: unseen -> withdrawn
+        self.assertEqual(self.bob_inbox(), [])
+
+    def test_unfollow_withdraws_only_unseen(self):
+        self.post("community:follow", self.o.pk, **AJAX)
+        Notification.objects.update(read_at="2026-01-01T00:00:00Z")
+        self.post("community:follow", self.o.pk, **AJAX)
+        self.assertEqual(len(self.bob_inbox()), 1)  # already seen: history stays
+
+    def test_ryu_comment_notifies_the_author(self):
+        mine = Post.objects.create(author=self.u, content="mine")
+        with mock.patch("community.views.ai.ryu_comment", return_value="เก่งมาก"):
+            self.post("community:ryu", mine.pk, **AJAX)
+        n = Notification.objects.get(recipient=self.u)
+        self.assertEqual((n.verb, n.actor, n.actor_name), ("ryu", None, "พี่ริว"))
+
+    def test_page_lists_then_marks_read_and_badge_counts(self):
+        bob = Client()
+        bob.force_login(self.o)
+        self.post("community:toggle", self.p.pk, "like", **AJAX)
+        self.post("community:follow", self.o.pk, **AJAX)
+        feed = bob.get(reverse("community:feed")).content.decode()
+        self.assertIn('class="count-badge"', feed)
+        self.assertEqual(bob.get(reverse("community:feed")).context["unread_notifications"], 2)
+        page = bob.get(reverse("community:notifications"))
+        html = page.content.decode()
+        self.assertIn("Alice", html)
+        self.assertIn("ถูกใจโพสต์ของคุณ", html)
+        self.assertIn("เริ่มติดตามคุณ", html)
+        self.assertEqual(html.count("unread-dot"), 2)  # shown as new on this visit...
+        self.assertEqual(bob.get(reverse("community:feed")).context["unread_notifications"], 0)  # ...then read
+
+    def test_nobody_sees_another_users_notifications(self):
+        self.post("community:toggle", self.p.pk, "like", **AJAX)
+        self.assertEqual(self.client.get(reverse("community:notifications")).context["items"], [])
+
+    def test_content_is_escaped(self):
+        with mock.patch("community.views.ai.moderate", return_value=PASS):
+            self.post("community:add_comment", self.p.pk, data={"content": "<script>x</script>"}, **AJAX)
+        bob = Client()
+        bob.force_login(self.o)
+        self.assertNotIn("<script>x", bob.get(reverse("community:notifications")).content.decode())
+
+    def test_prune_keeps_unread_and_recent(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from community import notifications
+        old = timezone.now() - timedelta(days=120)
+        a = Notification.objects.create(recipient=self.o, actor=self.u, verb="like", post=self.p, read_at=old)
+        b = Notification.objects.create(recipient=self.o, actor=self.u, verb="repost", post=self.p)
+        Notification.objects.filter(pk__in=[a.pk, b.pk]).update(created_at=old)
+        Notification.objects.create(recipient=self.o, actor=self.u, verb="follow", read_at=timezone.now())
+        self.assertEqual(notifications.prune(90), 1)
+        self.assertEqual(Notification.objects.count(), 2)
+
+
+class AgoFilterTests(TestCase):
+    def test_thai_relative_time(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from community.templatetags.ryu import ago
+        now = timezone.now()
+        self.assertEqual(ago(now), "เมื่อสักครู่")
+        self.assertEqual(ago(now - timedelta(minutes=5)), "5 นาทีที่แล้ว")
+        self.assertEqual(ago(now - timedelta(hours=3)), "3 ชั่วโมงที่แล้ว")
+        self.assertEqual(ago(now - timedelta(days=2)), "2 วันที่แล้ว")
+        self.assertEqual(ago(now - timedelta(days=400)), "1 ปีที่แล้ว")

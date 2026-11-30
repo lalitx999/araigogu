@@ -39,10 +39,19 @@
     {% endif %}
 </div>
 
+<nav class="feed-tabs" aria-label="เลือกฟีด">
+    <a href="{% url 'community:feed' %}" class="feed-tab{% if tab == 'all' %} is-on{% endif %}"{% if tab == 'all' %} aria-current="page"{% endif %}>ทั้งหมด</a>
+    <a href="{% url 'community:feed' %}?tab=following" class="feed-tab{% if tab == 'following' %} is-on{% endif %}"{% if tab == 'following' %} aria-current="page"{% endif %}>กำลังติดตาม</a>
+</nav>
+
 <div id="postsFeed" class="feed-list" data-next="{{ next_url }}">
     {% include "community/_feed_posts.html" %}
     {% if not page.object_list %}
+    {% if tab == 'following' %}
+    <div class="empty"><i class="bi bi-people"></i><strong>ยังไม่มีโพสต์จากคนที่คุณติดตาม</strong><a href="{% url 'community:search' %}">หาเพื่อนที่น่าติดตาม</a></div>
+    {% else %}
     <div class="empty"><i class="bi bi-chat-square-heart"></i><strong>ยังไม่มีโพสต์</strong>มาเป็นคนแรกที่แบ่งปันเรื่องราวกันเถอะ</div>
+    {% endif %}
     {% endif %}
 </div>
 <div class="text-center py-4" id="loadMoreWrap"{% if not next_url %} hidden{% endif %}>

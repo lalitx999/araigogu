@@ -148,7 +148,7 @@ class LocalAssetsTests(TestCase):
         public = ["home", "about", "accounts:login", "accounts:register", "accounts:password_reset"]
         private = [reverse("dashboard"), reverse("chat:index"), reverse("chat:detail", args=[session.pk]),
                    reverse("community:feed"), reverse("community:detail", args=[post.pk]),
-                   reverse("community:profile", args=[user.pk]), reverse("community:search") + "?q=a",
+                   reverse("community:profile", args=[user.pk]), reverse("community:search") + "?q=a", reverse("community:notifications"),
                    reverse("accounts:edit_profile")]
         pages = [reverse(n) for n in public]
         checked = 0

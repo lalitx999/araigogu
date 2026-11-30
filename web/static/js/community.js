@@ -40,6 +40,26 @@
     if (count) count.textContent = r.data.count;
   });
 
+  // follow / unfollow on a profile without reloading
+  document.addEventListener("submit", async function (e) {
+    const form = e.target.closest("form[data-ajax-follow]");
+    if (!form) return;
+    e.preventDefault();
+    const btn = form.querySelector("button");
+    btn.disabled = true;
+    const r = await request(form.action, new FormData(form));
+    btn.disabled = false;
+    if (!r.ok) { HTMLFormElement.prototype.submit.call(form); return; }
+    const on = !!r.data.following;
+    btn.classList.toggle("btn-solid", !on);
+    btn.classList.toggle("btn-ghost", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.querySelector("i").className = "bi " + (on ? "bi-person-check" : "bi-person-plus");
+    btn.querySelector("span").textContent = on ? "กำลังติดตาม" : "ติดตาม";
+    const count = document.getElementById("followerCount");
+    if (count && typeof r.data.followers === "number") count.textContent = r.data.followers;
+  });
+
   // "load more" on the feed
   const more = document.getElementById("loadMoreBtn");
   if (more) {

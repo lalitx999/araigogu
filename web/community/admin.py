@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Bookmark, Comment, Like, Post, Repost
+from .models import Bookmark, Comment, Follow, Like, Notification, Post, Repost
 
 
 @admin.action(description="ทำเครื่องหมายว่าตรวจแล้ว")
@@ -28,3 +28,16 @@ class CommentAdmin(admin.ModelAdmin):
 
 
 admin.site.register([Like, Bookmark, Repost])
+
+
+@admin.register(Follow)
+class FollowAdmin(admin.ModelAdmin):
+    list_display = ("follower", "following", "created_at")
+    raw_id_fields = ("follower", "following")
+
+
+@admin.register(Notification)
+class NotificationAdmin(admin.ModelAdmin):
+    list_display = ("recipient", "verb", "actor", "post", "created_at", "read_at")
+    list_filter = ("verb",)
+    raw_id_fields = ("recipient", "actor", "post", "comment")

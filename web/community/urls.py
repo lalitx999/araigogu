@@ -13,4 +13,6 @@ urlpatterns = [
     path("post/<int:pk>/ryu/", views.ryu, name="ryu"),
     path("post/<int:pk>/<str:kind>/", views.toggle, name="toggle"),
     path("user/<int:user_id>/", views.profile, name="profile"),
+    path("user/<int:user_id>/follow/", views.follow, name="follow"),
+    path("notifications/", views.notification_list, name="notifications"),
 ]
