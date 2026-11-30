@@ -23,7 +23,7 @@ class UserManager(BaseUserManager):
         return self._create(email, password, **extra)
 
     def create_superuser(self, email, password=None, **extra):
-        extra.update(is_staff=True, is_superuser=True)
+        extra.update(is_staff=True, is_superuser=True, email_verified=True)
         return self._create(email, password, **extra)
 
 
@@ -33,6 +33,9 @@ class User(AbstractUser):
     full_name = models.CharField("ชื่อ-นามสกุล", max_length=150)
     bio = models.CharField("ไบโอ", max_length=300, blank=True)
     archetype = models.CharField("Archetype", max_length=1, choices=ARCHETYPES, blank=True)
+    # Until the link in the sign-up e-mail is opened the account gets the guest chat quota (and shares the
+    # guest per-IP cap), so throwaway sign-ups can't multiply the free member quota.
+    email_verified = models.BooleanField("ยืนยันอีเมลแล้ว", default=False)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["full_name"]

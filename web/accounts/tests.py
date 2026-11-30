@@ -7,7 +7,7 @@ from django.urls import reverse
 from .models import ConsentLog, User
 
 RL = {"post": (10, 3600), "comment": (30, 3600), "ryu": (20, 3600), "register": (5, 3600),
-      "login_fail": (10, 900), "password_reset": (5, 3600)}
+      "login_fail": (10, 900), "password_reset": (5, 3600), "verify_resend": (3, 3600)}
 PW = "S3cure-pass-99"
 
 
@@ -148,3 +148,107 @@ class PasswordResetTests(TestCase):
 
     def test_login_page_links_to_reset(self):
         self.assertContains(self.client.get(reverse("accounts:login")), reverse("accounts:password_reset"))
+
+
+class EmailVerificationTests(TestCase):
+    def register(self, email="new@b.com"):
+        return self.client.post(reverse("accounts:register"), {
+            "full_name": "New", "email": email, "password1": PW, "password2": PW, "accept_terms": "on"})
+
+    def link(self, index=-1):
+        return re.search(r"https?://[^/\s]+(/accounts/verify/\S+/)", mail.outbox[index].body).group(1)
+
+    def test_sign_up_sends_a_link_that_verifies_once(self):
+        self.assertEqual(self.register().status_code, 302)
+        user = User.objects.get(email="new@b.com")
+        self.assertFalse(user.email_verified)
+        self.assertEqual(mail.outbox[0].to, ["new@b.com"])
+        self.assertIn("ยืนยันอีเมล", mail.outbox[0].subject)
+        link = self.link()
+        r = self.client.get(link, follow=True)
+        user.refresh_from_db()
+        self.assertTrue(user.email_verified)
+        self.assertContains(r, "ยืนยันอีเมลเรียบร้อย")
+        r = self.client.get(link, follow=True)  # second click: already done, still friendly
+        self.assertContains(r, "ยืนยันไว้แล้ว")
+
+    def test_bad_or_stale_links_do_not_verify(self):
+        self.register()
+        user = User.objects.get(email="new@b.com")
+        good = self.link()
+        self.client.get(good[:-3] + "xx/")
+        user.refresh_from_db()
+        self.assertFalse(user.email_verified)
+        user.email = "changed@b.com"
+        user.save()
+        self.client.get(good)  # the link was issued for the old address
+        user.refresh_from_db()
+        self.assertFalse(user.email_verified)
+        r = self.client.get(reverse("accounts:verify_email", args=["!!", "nope"]), follow=True)
+        self.assertContains(r, "ไม่ถูกต้องหรือหมดอายุ")
+
+    def test_resend_is_rate_limited_and_skips_verified_accounts(self):
+        self.register()
+        mail.outbox.clear()
+        url = reverse("accounts:resend_verification")
+        for _ in range(3):
+            self.assertEqual(self.client.post(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest").json()["sent"], True)
+        self.assertEqual(self.client.post(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest").status_code, 429)
+        self.assertEqual(len(mail.outbox), 3)
+        self.client.get(self.link())  # each resent link works
+        self.assertTrue(User.objects.get(email="new@b.com").email_verified)
+
+    def test_banner_only_for_unverified_accounts(self):
+        self.register()
+        html = self.client.get(reverse("dashboard")).content.decode()
+        self.assertIn('id="verifyBanner"', html)
+        self.client.get(self.link())
+        self.assertNotIn('id="verifyBanner"', self.client.get(reverse("dashboard")).content.decode())
+
+    def test_superusers_are_verified(self):
+        self.assertTrue(User.objects.create_superuser("root@b.com", PW, full_name="Root").email_verified)
+
+
+@override_settings(GUEST_DAILY_CHAT_LIMIT=2, GUEST_DAILY_IP_LIMIT=3, AI_DAILY_CHAT_LIMIT=100)
+class UnverifiedQuotaTests(TestCase):
+    OK = {"reply": "hi", "topic": "general", "degraded": False}
+
+    def setUp(self):
+        self.u = User.objects.create_user("u@b.com", PW, full_name="U")
+        self.client.force_login(self.u)
+
+    def send(self, client=None, **extra):
+        return (client or self.client).post(reverse("chat:send_new"), {"message": "hi", **extra},
+                                            HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+
+    def test_guest_sized_quota_until_verified_then_member_quota(self):
+        from unittest import mock
+        with mock.patch("ai_client.client.chat", return_value=self.OK):
+            self.assertEqual(self.send().status_code, 200)
+            self.assertEqual(self.send().status_code, 200)
+            r = self.send()
+            self.assertEqual((r.status_code, r.json()["error"]), (429, "verify_for_more"))
+            self.assertIn("100", r.json()["message"])
+            self.u.email_verified = True
+            self.u.save()
+            self.assertEqual(self.send().status_code, 200)
+
+    def test_unverified_accounts_share_the_guests_ip_cap(self):
+        from unittest import mock
+
+        from django.test import Client
+        with mock.patch("ai_client.client.chat", return_value=self.OK):
+            guest = Client()
+            self.assertEqual(self.send(guest).status_code, 200)
+            self.assertEqual(self.send(guest).status_code, 200)  # guest used 2 of the IP's 3
+            self.assertEqual(self.send().status_code, 200)  # account takes the last one
+            self.assertEqual(self.send().status_code, 429)
+
+    def test_unverified_accounts_cannot_attach_images(self):
+        from unittest import mock
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        with mock.patch("ai_client.client.chat", return_value=self.OK) as chat:
+            r = self.send(image=SimpleUploadedFile("a.png", b"x", content_type="image/png"))
+        self.assertEqual((r.status_code, r.json()["error"]), (403, "verify_required"))
+        chat.assert_not_called()

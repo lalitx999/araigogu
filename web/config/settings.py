@@ -182,6 +182,7 @@ RATE_LIMITS = {
     "register": (5, 3600),
     "login_fail": (10, 900),
     "password_reset": (5, 3600),
+    "verify_resend": (3, 3600),
 }
 
 LOGGING = {

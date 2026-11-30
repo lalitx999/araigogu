@@ -14,7 +14,7 @@ OK = {"reply": "こんにちは", "topic": "general", "degraded": False}
 
 class Base(TestCase):
     def setUp(self):
-        self.u = User.objects.create_user("a@b.com", "pw-pw-pw-12", full_name="Alice")
+        self.u = User.objects.create_user("a@b.com", "pw-pw-pw-12", full_name="Alice", email_verified=True)
         self.o = User.objects.create_user("o@b.com", "pw-pw-pw-12", full_name="O")
         self.client.force_login(self.u)
         self.s = ChatSession.objects.create(user=self.u, title="t", language="ja", difficulty="n5")

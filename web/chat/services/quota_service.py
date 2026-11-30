@@ -95,12 +95,22 @@ def reserve_guest(ip: str, session_key: str) -> Reservation | None:
 
 # --- signed-in users ----------------------------------------------------------------------------
 
+def user_limit(user) -> int:
+    """Unverified accounts get the guest quota until they open the link in the sign-up e-mail."""
+    return settings.AI_DAILY_CHAT_LIMIT if user.email_verified else settings.GUEST_DAILY_CHAT_LIMIT
+
+
 def user_quota(user) -> Quota:
-    return Quota(used=_used("user", user.pk), limit=settings.AI_DAILY_CHAT_LIMIT)
+    return Quota(used=_used("user", user.pk), limit=user_limit(user))
 
 
-def reserve_user(user) -> Reservation | None:
-    return _reserve(("user", user.pk, settings.AI_DAILY_CHAT_LIMIT))
+def reserve_user(user, ip: str = "") -> Reservation | None:
+    slots = [("user", user.pk, user_limit(user))]
+    if not user.email_verified and ip:
+        # unverified accounts also share the guests' per-IP cap, so ten throwaway sign-ups from one
+        # network get no more than the guests on that network
+        slots.append(("guest_ip", ip, settings.GUEST_DAILY_IP_LIMIT))
+    return _reserve(*slots)
 
 
 def prune(keep_days: int = 7) -> int:

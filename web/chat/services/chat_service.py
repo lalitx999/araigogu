@@ -30,6 +30,8 @@ ERRORS = {
     "daily_limit": "วันนี้ใช้ครบโควตาแล้ว ลองใหม่พรุ่งนี้นะครับ",
     "guest_limit": "ทดลองใช้ครบแล้วสำหรับวันนี้ สมัครสมาชิกฟรีเพื่อคุยกับพี่ริวต่อได้เลยครับ",
     "login_required": "เข้าสู่ระบบเพื่อแนบรูปภาพให้พี่ริวช่วยตรวจได้ครับ",
+    "verify_required": "ยืนยันอีเมลก่อน แล้วแนบรูปให้พี่ริวช่วยตรวจได้เลยครับ (ลิงก์อยู่ในอีเมลตอนสมัคร)",
+    "verify_for_more": "ใช้ครบโควตาก่อนยืนยันอีเมลแล้ว ยืนยันอีเมลเพื่อคุยต่อได้วันละ {limit} ข้อความครับ",
     "site_busy": "วันนี้มีคนคุยกับพี่ริวเยอะมาก ระบบพักการตอบชั่วคราว ลองใหม่พรุ่งนี้นะครับ",
     "guest_paused": "ตอนนี้ปิดทดลองใช้ชั่วคราว สมัครสมาชิกฟรีเพื่อคุยกับพี่ริวต่อได้เลยครับ",
 }
@@ -79,10 +81,12 @@ def create_session(user, data) -> ChatSession:
 
 
 def send_user_message(user, session: ChatSession | None, text: str, *, provider: str = "", model_name: str = "",
-                      image_file=None, language: str = "ja", difficulty: str = "") -> tuple[dict, int]:
+                      image_file=None, language: str = "ja", difficulty: str = "", ip: str = "") -> tuple[dict, int]:
     """Signed-in user. With session=None the first message also creates the chat (only if the AI answered)."""
     text = (text or "").strip()
     images, stored_image = [], None
+    if image_file and not user.email_verified:
+        return _error("verify_required", 403)
     if image_file:
         try:
             processed = process_upload(image_file)
@@ -95,9 +99,12 @@ def send_user_message(user, session: ChatSession | None, text: str, *, provider:
 
     if not budget.allows():
         return _error("site_busy", 503)
-    reservation = quota_service.reserve_user(user)
+    reservation = quota_service.reserve_user(user, ip)
     if reservation is None:
         quota = quota_service.user_quota(user)
+        if not user.email_verified:
+            return {"error": "verify_for_more", "quota": quota.as_dict(), "limit": quota.limit,
+                    "message": ERRORS["verify_for_more"].format(limit=settings.AI_DAILY_CHAT_LIMIT or "ไม่จำกัด")}, 429
         return _error("daily_limit", 429, limit=quota.limit, quota=quota.as_dict())
     try:
         return _answer_user(user, session, text, images, stored_image, provider, model_name,
