@@ -412,3 +412,92 @@ class ImageUploadTests(Base):
         with mock.patch.object(images, "MAX_PIXELS", 100):
             self.assertIn("ความละเอียด", self.upload(_image_bytes("PNG")).json()["error"])
         chat.assert_not_called()
+
+
+class QuotaReservationTests(Base):
+    """A slot is taken before the AI call and given back if the call fails."""
+
+    def used(self):
+        from chat.services import quota_service
+        return quota_service.user_quota(self.u).used
+
+    @mock.patch("ai_client.client.chat", return_value={"reply": "down", "topic": "general", "degraded": True})
+    def test_failed_ai_call_gives_the_slot_back(self, _):
+        self.act()
+        self.assertEqual(self.used(), 0)
+
+    @mock.patch("ai_client.client.chat", side_effect=RuntimeError("bug"))
+    def test_unexpected_error_gives_the_slot_back(self, _):
+        from django.test import Client
+        c = Client(raise_request_exception=False)
+        c.force_login(self.u)
+        c.post(reverse("chat:action"), {"action": "send_message", "message": "x", "session_id": self.s.pk})
+        self.assertEqual(self.used(), 0)
+
+    @override_settings(AI_DAILY_CHAT_LIMIT=2)
+    def test_reserving_is_capped_even_before_any_reply_is_saved(self):
+        from chat.services import quota_service
+        a, b = quota_service.reserve_user(self.u), quota_service.reserve_user(self.u)
+        self.assertIsNotNone(a)
+        self.assertIsNotNone(b)
+        self.assertIsNone(quota_service.reserve_user(self.u))  # two requests still in flight hold both slots
+        a.release()
+        a.release()  # releasing twice must not hand out an extra slot
+        self.assertIsNotNone(quota_service.reserve_user(self.u))
+        self.assertIsNone(quota_service.reserve_user(self.u))
+
+    @override_settings(GUEST_DAILY_CHAT_LIMIT=5, GUEST_DAILY_IP_LIMIT=1)
+    def test_guest_reservation_is_all_or_nothing(self):
+        from chat.services import quota_service
+        self.assertIsNotNone(quota_service.reserve_guest("1.1.1.1", "sid-a"))
+        self.assertIsNone(quota_service.reserve_guest("1.1.1.1", "sid-b"))  # IP full
+        self.assertEqual(quota_service._used("guest_sid", "sid-b"), 0)  # session slot was given back
+
+    def test_prune_removes_old_counters_only(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from chat.models import UsageCounter
+        from chat.services import quota_service
+        today = timezone.localdate()
+        UsageCounter.objects.create(scope="user", key="1", day=today - timedelta(days=30), count=5)
+        UsageCounter.objects.create(scope="user", key="1", day=today, count=1)
+        self.assertEqual(quota_service.prune(7), 1)
+        self.assertEqual(UsageCounter.objects.get().day, today)
+
+
+from django.db import connection  # noqa: E402
+from django.test import TransactionTestCase  # noqa: E402
+
+
+class ConcurrentReservationTests(TransactionTestCase):
+    """Real parallel requests (MySQL in CI; SQLite serialises writers, so the race can't happen there)."""
+
+    def test_parallel_reservations_never_exceed_the_limit(self):
+        import threading
+        from unittest import SkipTest
+
+        from django.db import connections
+
+        from chat.services import quota_service
+        if connection.vendor == "sqlite":
+            raise SkipTest("needs a database with concurrent writers (runs on MySQL in CI)")
+        user = User.objects.create_user("race@b.com", "pw-pw-pw-12", full_name="R")
+        results, barrier = [], threading.Barrier(10)
+
+        def worker():
+            try:
+                barrier.wait()
+                results.append(quota_service.reserve_user(user) is not None)
+            finally:
+                connections.close_all()
+
+        with override_settings(AI_DAILY_CHAT_LIMIT=3):
+            threads = [threading.Thread(target=worker) for _ in range(10)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(results.count(True), 3)
+        self.assertEqual(quota_service.user_quota(user).used, 3)

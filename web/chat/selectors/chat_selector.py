@@ -1,8 +1,7 @@
 """Read-only queries for the chat pages. Views and services read data through here."""
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 
-from ..models import ChatSession, Message
+from ..models import ChatSession
 
 SIDEBAR_LIMIT = 50
 
@@ -27,8 +26,3 @@ def recent_history(session: ChatSession, limit: int) -> list[dict]:
     """The last `limit` messages, oldest first, in the shape the AI service expects."""
     rows = session.messages.order_by("-created_at", "-id").values("role", "content")[:limit]
     return list(rows)[::-1]
-
-
-def user_messages_today(user) -> int:
-    start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
-    return Message.objects.filter(session__user=user, role="user", created_at__gte=start).count()
