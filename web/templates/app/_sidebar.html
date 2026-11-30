@@ -18,6 +18,9 @@
             <i class="bi bi-bell"></i><span class="label">การแจ้งเตือน</span>
             {% if unread_notifications %}<span class="count-badge" aria-label="ยังไม่ได้อ่าน {{ unread_notifications }} รายการ">{% if unread_notifications > 99 %}99+{% else %}{{ unread_notifications }}{% endif %}</span>{% endif %}
         </a>
+        <a href="{% url 'billing:pricing' %}" class="side-item{% if nav_section == 'billing' %} active{% endif %}" title="แพ็กเกจ">
+            <i class="bi bi-gem"></i><span class="label">แพ็กเกจ</span>
+        </a>
         <a href="{% url 'dashboard' %}" class="side-item{% if nav_section == 'progress' %} active{% endif %}" title="ความก้าวหน้า">
             <i class="bi bi-graph-up"></i><span class="label">ความก้าวหน้า</span>
         </a>
@@ -88,7 +91,7 @@
                 <img src="{{ user.avatar_url }}" alt="" class="avatar">
                 <span class="profile-meta label">
                     <span class="profile-name">{{ user.full_name|default:user.email }}</span>
-                    <span class="profile-plan">แผนฟรี{% if member_quota.limit %} · ใช้ไป <span id="quotaUsed">{{ member_quota.used }}</span>/{{ member_quota.limit }} วันนี้{% endif %}</span>
+                    <span class="profile-plan">{% if member_limits.plan == 'free' %}แผนฟรี{% else %}{{ member_limits.plan|title }}{% endif %}{% if member_quota.limit %} · ใช้ไป <span id="quotaUsed">{{ member_quota.used }}</span>/{{ member_quota.limit }} {% if member_quota.period == 'month' %}เดือนนี้{% else %}วันนี้{% endif %}{% endif %}</span>
                 </span>
                 <i class="bi bi-three-dots-vertical label"></i>
             </button>

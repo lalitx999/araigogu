@@ -1,0 +1,9 @@
+from django.urls import path
+
+from . import views
+
+app_name = "billing"
+urlpatterns = [
+    path("", views.pricing, name="pricing"),
+    path("pay/<str:plan>/<str:period>/", views.pay, name="pay"),
+]

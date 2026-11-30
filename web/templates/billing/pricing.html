@@ -1,0 +1,87 @@
+{% extends "app/base.html" %}
+{% load static humanize %}
+{% block title %}แพ็กเกจ{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/billing.css' %}">{% endblock %}
+{% block page_title %}แพ็กเกจ{% endblock %}
+
+{% block content %}
+<div class="page billing">
+    <div class="page-head">
+        <h1>เลือกแพ็กเกจที่เหมาะกับคุณ</h1>
+        <p>คุยกับพี่ริวได้มากขึ้น แนบรูปให้ตรวจได้มากขึ้น และใช้โหมดเจาะลึก จ่ายครั้งเดียว ไม่ตัดเงินอัตโนมัติ</p>
+    </div>
+
+    {% if paid %}
+    <div class="notice notice-ok" role="status"><i class="bi bi-check-circle"></i>
+        <span>ตรวจสลิปผ่านแล้ว ขอบคุณที่สนับสนุนพี่ริวครับ แพ็กเกจของคุณพร้อมใช้งานแล้ว</span>
+    </div>
+    {% endif %}
+
+    {% if user.is_authenticated %}
+    <section class="panel panel-pad current-plan">
+        <div>
+            <div class="small-note">แพ็กเกจปัจจุบัน</div>
+            <div class="current-name">{% if subscription %}{{ subscription.plan_obj.name }}{% else %}ฟรี{% endif %}</div>
+            {% if subscription %}<div class="small-note">ใช้ได้ถึง {{ subscription.ends_at|date:"j M Y H:i" }}</div>{% endif %}
+            {% for s in upcoming %}<div class="small-note">ต่อด้วย {{ s.plan_obj.name }} {{ s.starts_at|date:"j M Y" }} ถึง {{ s.ends_at|date:"j M Y" }}</div>{% endfor %}
+        </div>
+        <div class="usage">
+            <div><span class="stat-num">{{ quota.used|intcomma }}</span>/{{ quota.limit|intcomma }} ข้อความ{% if quota.period == 'month' %}เดือนนี้{% else %}วันนี้{% endif %}</div>
+            <div><span class="stat-num">{{ image_quota.used }}</span>/{{ image_quota.limit }} รูป{% if image_quota.period == 'month' %}เดือนนี้{% else %}วันนี้{% endif %}</div>
+        </div>
+    </section>
+    {% endif %}
+
+    <div class="plan-grid">
+        <section class="panel plan-card">
+            <h2>ฟรี</h2>
+            <div class="plan-price"><span class="amount">0</span> บาท</div>
+            <ul class="plan-features">
+                <li><i class="bi bi-check2"></i>{{ free_messages }} ข้อความต่อวัน</li>
+                <li><i class="bi bi-check2"></i>แนบรูปให้ตรวจ {{ free_images }} รูปต่อวัน (ต้องยืนยันอีเมล)</li>
+                <li><i class="bi bi-check2"></i>โหมดเร็ว</li>
+                <li><i class="bi bi-check2"></i>ชุมชนและบันทึกความก้าวหน้า</li>
+            </ul>
+            <span class="btn-ghost plan-btn is-static">{% if user.is_authenticated and not subscription %}แพ็กเกจปัจจุบัน{% else %}ใช้ได้เลย{% endif %}</span>
+        </section>
+        {% for p in plans %}
+        <section class="panel plan-card{% if p.code == 'plus' %} is-featured{% endif %}">
+            <h2>{{ p.name }}{% if p.code == 'plus' %} <span class="tag tag-solid">แนะนำ</span>{% endif %}</h2>
+            <div class="plan-price"><span class="amount">{{ p.month_price }}</span> บาท/เดือน</div>
+            <div class="small-note">หรือรายปี {{ p.year_price|intcomma }} บาท (ฟรี 2 เดือน)</div>
+            <ul class="plan-features">
+                <li><i class="bi bi-check2"></i>{{ p.monthly_messages|intcomma }} ข้อความต่อเดือน</li>
+                <li><i class="bi bi-check2"></i>แนบรูปให้ตรวจ {{ p.monthly_images }} รูปต่อเดือน</li>
+                <li><i class="bi bi-check2"></i>โหมดเร็ว + โหมดเจาะลึก</li>
+                <li><i class="bi bi-check2"></i>ชุมชนและบันทึกความก้าวหน้า</li>
+            </ul>
+            <div class="plan-actions">
+                <a href="{% url 'billing:pay' p.code 'month' %}" class="btn-solid plan-btn">รายเดือน {{ p.month_price }} บาท</a>
+                <a href="{% url 'billing:pay' p.code 'year' %}" class="btn-ghost plan-btn">รายปี {{ p.year_price|intcomma }} บาท</a>
+            </div>
+        </section>
+        {% endfor %}
+    </div>
+
+    <p class="small-note fine-print">
+        โควตาของแพ็กเกจรายเดือนและรายปีเริ่มนับใหม่ทุกวันที่ 1 ของเดือน · ซื้อแพ็กเกจเดิมซ้ำจะต่อเวลาจากวันหมดอายุ ·
+        อัปเกรดจาก Plus เป็น Pro เริ่มใช้ทันที ส่วนที่เหลือของ Plus จะใช้ต่อหลัง Pro หมด
+    </p>
+
+    {% if payments %}
+    <section class="panel panel-pad">
+        <div class="panel-title"><span>ประวัติการชำระเงิน</span></div>
+        <div class="pay-list">
+            {% for p in payments %}
+            <div class="pay-row">
+                <span>{{ p.created_at|date:"j M Y H:i" }}</span>
+                <span>{{ p.get_plan_display }} {% if p.period == 'year' %}รายปี{% else %}รายเดือน{% endif %}</span>
+                <span>{{ p.paid_amount|default:p.amount|floatformat:2|intcomma }} บาท</span>
+                <span class="tag{% if p.status == 'verified' %} tag-solid{% endif %}">{{ p.get_status_display }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

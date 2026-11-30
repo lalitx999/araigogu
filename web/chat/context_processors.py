@@ -17,8 +17,8 @@ def _section(request) -> str:
     match = getattr(request, "resolver_match", None)
     if match is None:
         return ""
-    if match.namespace == "community":
-        return "community"
+    if match.namespace in ("community", "billing"):
+        return match.namespace
     return _SECTIONS.get(match.url_name, "chat" if match.namespace == "chat" or match.url_name == "home" else "")
 
 
@@ -33,4 +33,5 @@ def app_shell(request):
         "nav_section": _section(request),
         "sidebar_sessions": SimpleLazyObject(lambda: chat_selector.sidebar_sessions(user)) if member else [],
         "member_quota": SimpleLazyObject(lambda: quota_service.user_quota(user)) if member else None,
+        "member_limits": SimpleLazyObject(lambda: quota_service.user_limits(user)) if member else None,
     }

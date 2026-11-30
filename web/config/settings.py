@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "community",
     "public",
     "ai_client",
+    "billing",
 ]
 
 MIDDLEWARE = [
@@ -147,7 +148,8 @@ AI_INTERNAL_TOKEN = env("AI_INTERNAL_TOKEN", "")
 AI_TIMEOUT_CHAT = 30.0
 AI_TIMEOUT_SHORT = 12.0
 AI_CHAT_HISTORY_LIMIT = 10
-AI_DAILY_CHAT_LIMIT = int(env("AI_DAILY_CHAT_LIMIT", "100"))  # per user, 0 = unlimited
+AI_DAILY_CHAT_LIMIT = int(env("AI_DAILY_CHAT_LIMIT", "10"))  # free plan, per user per day; 0 = unlimited
+FREE_DAILY_IMAGE_LIMIT = int(env("FREE_DAILY_IMAGE_LIMIT", "1"))  # free plan; paid plans: billing/plans.py
 # Site-wide ceiling on tokens per day (all users, all calls). 0 = none. Guests are cut off first, at
 # AI_GUEST_BUDGET_SHARE of it; members keep chatting until 100%. Usage is listed in the admin (AI usage).
 AI_DAILY_TOKEN_BUDGET = int(env("AI_DAILY_TOKEN_BUDGET", "0"))
@@ -188,7 +190,18 @@ RATE_LIMITS = {
     "password_reset": (5, 3600),
     "verify_resend": (3, 3600),
     "follow": (60, 3600),
+    "slip": (10, 3600),  # each slip check costs EasySlip quota
 }
+
+# --- paid plans: bank transfer + slip checked by EasySlip (billing app) ---
+EASYSLIP_API_KEY = env("EASYSLIP_API_KEY", "")  # without it the payment page shows plans but takes no slips
+EASYSLIP_URL = env("EASYSLIP_URL", "https://api.easyslip.com/v2").rstrip("/")
+EASYSLIP_TIMEOUT = 20.0
+SLIP_MAX_AGE_HOURS = int(env("SLIP_MAX_AGE_HOURS", "24"))  # older slips need a person to look at them
+PAYMENT_BANK_NAME = env("PAYMENT_BANK_NAME", "ธนาคารกรุงเทพ")
+PAYMENT_BANK_ID = env("PAYMENT_BANK_ID", "002")  # bank code on the slip; "" skips the bank check
+PAYMENT_ACCOUNT_NAME = env("PAYMENT_ACCOUNT_NAME", "บจ. ออนไลน์ ซะโลน (ประเทศไทย)")
+PAYMENT_ACCOUNT_NUMBER = env("PAYMENT_ACCOUNT_NUMBER", "639-7-16623-9")
 
 # One JSON object per line in production (searchable, carries request_id); readable text in dev.
 LOG_FORMAT = env("LOG_FORMAT", "text" if DEBUG else "json")

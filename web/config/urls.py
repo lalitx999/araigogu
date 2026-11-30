@@ -18,6 +18,7 @@ urlpatterns = [
     path("accounts/", include("accounts.urls")),
     path("chat/", include("chat.urls")),
     path("community/", include("community.urls")),
+    path("billing/", include("billing.urls")),
 ]
 
 if settings.DEBUG:
