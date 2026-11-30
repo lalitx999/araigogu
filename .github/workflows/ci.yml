@@ -128,6 +128,20 @@ jobs:
       - if: failure()
         run: cat dev.log || true
 
+  prod-rehearsal:
+    # The full production stack on Docker (the dev machine can't run Docker): HTTPS smoke test, /media/ rules,
+    # volume persistence, secret checks and a backup -> restore round trip. See .github/ci/prod-rehearsal.sh.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/ci/prod-rehearsal.sh
+      - if: failure()
+        run: docker compose --env-file .env.ci logs --no-color --tail 200
+        env:
+          COMPOSE_PROJECT_NAME: araigogu-ci
+          COMPOSE_FILE: docker-compose.prod.yml:.github/ci/prod-override.yml
+
   docker-build:
     runs-on: ubuntu-latest
     steps:
